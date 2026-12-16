@@ -145,7 +145,7 @@ export async function listar(mesa?: string): Promise<Pedido[]> {
   if (mesa) sql += ` WHERE mesa = $1`;
   sql += ' ORDER BY id DESC';
 
-  const { rows } = await db.query<Pedido>(sql, [mesa]);
+  const { rows } = await db.query<Pedido>(sql, mesa ? [mesa] : []);
   return rows;
 }
 
