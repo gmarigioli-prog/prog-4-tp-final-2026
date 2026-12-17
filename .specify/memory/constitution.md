@@ -1,84 +1,102 @@
 <!--
-Sync Impact Report
-- Version change: no prior version -> 1.0.0 (initial adoption of project-specific
-  principles from the unresolved scaffold).
-- Modified principles: scaffold placeholders -> Behavior Compatibility;
-  GraphQL as an Intermediary; Existing Tests as Contracts; Security Parity;
-  Incremental, Verifiable Migration.
-- Added sections: Architecture Constraints; Development Workflow.
-- Removed sections: none.
-- Follow-up TODOs: establish the original ratification date; create a feature
-  specification for the GraphQL migration and its scope.
+Informe de impacto de sincronización
+- Cambio de versión: 1.0.0 -> 1.1.0 (se amplían de forma sustancial las
+  reglas de pruebas y arquitectura con TDD obligatorio y localización al español).
+- Principios modificados: Behavior Compatibility -> Compatibilidad del
+  comportamiento; GraphQL as an Intermediary -> GraphQL como intermediario;
+  Existing Tests as Contracts -> TDD y pruebas como contratos;
+  Security Parity -> Paridad de seguridad;
+  Incremental, Verifiable Migration -> Migración incremental y verificable.
+- Secciones agregadas: ninguna.
+- Secciones eliminadas: ninguna.
+- Pendientes: confirmar la fecha original de ratificación; especificar la
+  migración de GraphQL como una funcionalidad mediante Spec Kit.
 -->
 
-# Cafetería Origen Constitution
+# Constitución de Cafetería Origen
 
-## Core Principles
+## Principios fundamentales
 
-### I. Behavior Compatibility
-All existing user-visible functionality and documented API behavior MUST be
-preserved throughout and after architectural changes. A change to a behavior,
-contract, or user flow requires explicit approval in the feature specification,
-including its impact and migration plan; it MUST NOT be introduced as an
-incidental effect of moving code to GraphQL.
+### I. Compatibilidad del comportamiento
+Toda funcionalidad existente visible para usuarios y todo comportamiento
+documentado de la API DEBE conservarse durante y después de los cambios
+arquitectónicos. Cualquier cambio de comportamiento, contrato o flujo de
+usuario requiere aprobación explícita en la especificación de la funcionalidad,
+incluido su impacto y plan de migración; no DEBE introducirse como efecto
+secundario de trasladar código a GraphQL.
 
-### II. GraphQL as an Intermediary
-GraphQL MUST provide the frontend-facing query and mutation layer for the
-migration, delegating business operations to the existing service layer.
-Resolvers MUST NOT duplicate business rules or access the database directly.
-Existing REST endpoints MUST remain compatible while current consumers or
-tests depend on them; their deprecation or removal requires explicit approval
-and a backwards-compatible migration plan.
+### II. GraphQL como intermediario
+GraphQL DEBE proporcionar la capa de consultas y mutaciones utilizada por el
+frontend durante la migración y delegar las operaciones de negocio a la capa de
+servicios existente. Los resolvers NO DEBEN duplicar reglas de negocio ni
+acceder directamente a la base de datos. Los endpoints REST existentes DEBEN
+seguir siendo compatibles mientras haya consumidores o pruebas que dependan
+de ellos; su retiro requiere aprobación explícita y un plan de migración
+compatible con versiones anteriores.
 
-### III. Existing Tests as Contracts
-The existing functional tests MUST continue to pass and MUST NOT be deleted,
-weakened, or rewritten merely to accommodate the migration. Tests may be
-changed only to correct a demonstrated test defect, with equivalent behavior
-still covered. New GraphQL operations MUST have tests for their behavior and
-for relevant authorization and error cases.
+### III. TDD y pruebas como contratos
+Todo cambio DEBE seguir el ciclo TDD: escribir primero una prueba automatizada
+que falle por la conducta esperada, implementar únicamente lo necesario para
+hacerla pasar y luego refactorizar manteniendo las pruebas en verde. Esto
+también aplica a cambios de esquema, resolvers y cliente. Si la conducta no
+puede comprobarse directamente, la prueba DEBE validar el contrato o artefacto
+observable más cercano. Las pruebas funcionales existentes DEBEN seguir
+pasando y NO DEBEN eliminarse, debilitarse ni reescribirse para acomodar la
+migración. Solo pueden cambiarse para corregir un defecto demostrado, siempre
+que la conducta equivalente siga cubierta. Las operaciones nuevas de GraphQL
+DEBEN probar su comportamiento, autorización y errores pertinentes.
 
-### IV. Security Parity
-GraphQL MUST preserve the security guarantees of the existing application,
-including authentication, authorization, session behavior, input validation,
-CSRF protections where applicable, and safe error handling. Every resolver
-MUST enforce the same access rules as the operation it exposes; schema
-visibility alone is not authorization.
+### IV. Paridad de seguridad
+GraphQL DEBE preservar las garantías de seguridad de la aplicación existente,
+incluidas autenticación, autorización, comportamiento de sesión, validación
+de entradas, protecciones CSRF cuando correspondan y manejo seguro de errores.
+Cada resolver DEBE aplicar las mismas reglas de acceso que la operación que
+expone; la visibilidad del esquema no constituye autorización.
 
-### V. Incremental, Verifiable Migration
-The migration MUST proceed in small, reviewable steps. Each step MUST preserve
-working behavior, pass the applicable existing tests, and add focused tests
-for new GraphQL behavior. Changes MUST be reversible where practical, and
-failures MUST be reported rather than hidden by fallback behavior.
+### V. Migración incremental y verificable
+La migración DEBE avanzar en pasos pequeños y revisables. Cada paso DEBE
+preservar el comportamiento vigente, pasar las pruebas existentes pertinentes
+y agregar pruebas enfocadas para la nueva conducta de GraphQL. Los cambios
+DEBEN ser reversibles cuando sea práctico y los errores DEBEN informarse, no
+ocultarse mediante comportamientos alternativos silenciosos.
 
-## Architecture Constraints
+## Restricciones de arquitectura
 
-The project uses TypeScript, Express, PostgreSQL, and a static web frontend.
-GraphQL MUST fit into this stack without replacing the service layer or
-changing data ownership. The schema is the contract between the frontend and
-the GraphQL layer; resolvers adapt that contract to existing services. Any
-proposed change to these constraints MUST be justified in its feature
-specification.
+El proyecto usa TypeScript, Express, PostgreSQL y un frontend estático.
+GraphQL DEBE integrarse con esta arquitectura sin reemplazar la capa de
+servicios ni cambiar la propiedad de los datos. El esquema es el contrato
+entre el frontend y la capa GraphQL; los resolvers adaptan ese contrato a los
+servicios existentes. Los nombres de dominio, operaciones, tipos GraphQL,
+pruebas, archivos y documentación nuevos o modificados DEBEN estar en español
+y seguir las convenciones establecidas por el proyecto. Se conservan los
+nombres exigidos por tecnologías, bibliotecas y protocolos externos, así como
+los contratos públicos existentes, salvo que su cambio tenga aprobación y un
+plan de migración documentados en la especificación.
 
-## Development Workflow
+## Flujo de desarrollo
 
-Before implementation, the feature specification MUST inventory the existing
-features, REST operations, relevant authorization rules, and tests affected
-by the work. The baseline functional suite MUST be run before and after the
-migration; new behavior MUST be covered by additional focused tests. Reviews
-MUST verify behavior compatibility, service-layer reuse, security parity, and
-that no existing test was weakened to obtain a passing result.
+Antes de implementar, la especificación DEBE inventariar las funcionalidades
+existentes, operaciones REST, reglas de autorización pertinentes y pruebas
+afectadas. Para cada cambio, la prueba que demuestra el requisito DEBE
+escribirse y ejecutarse antes de la implementación, confirmando el fallo
+esperado. La batería funcional existente DEBE ejecutarse como línea base y
+después de la migración; toda conducta nueva DEBE tener pruebas enfocadas.
+Las revisiones DEBEN verificar TDD, compatibilidad del comportamiento,
+reutilización de la capa de servicios, paridad de seguridad, localización y
+que ninguna prueba existente se haya debilitado para obtener un resultado
+exitoso.
 
-## Governance
+## Gobernanza
 
-This constitution governs feature specifications, plans, implementation, and
-reviews. Amendments MUST be made in a reviewed change that states its
-rationale and impact. Every amendment MUST update the version and amendment
-date: MAJOR for incompatible principle changes or removals, MINOR for new or
-materially expanded principles, and PATCH for clarifications that do not
-change requirements. Feature work MUST identify any conflict with these
-principles before implementation and resolve it through an approved
-constitution amendment or a revised feature scope. Compliance is checked
-during planning and code review, including review of test results and
-compatibility impacts.
+Esta constitución rige las especificaciones, los planes, la implementación y
+las revisiones de funcionalidades. Toda enmienda DEBE incluirse en un cambio
+revisado que indique su motivo e impacto. Cada enmienda DEBE actualizar la
+versión y la fecha de modificación: MAJOR para cambios incompatibles o
+eliminaciones de principios; MINOR para principios nuevos o ampliaciones
+materiales; PATCH para aclaraciones que no cambien requisitos. Antes de
+implementar, todo conflicto con estos principios DEBE resolverse mediante una
+enmienda aprobada o una revisión del alcance de la funcionalidad. El
+cumplimiento se verifica durante la planificación y la revisión de código,
+incluidos los resultados de pruebas y los impactos de compatibilidad.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): original adoption date unknown | **Last Amended**: 2026-12-16
+**Versión**: 1.1.0 | **Ratificada**: TODO(RATIFICATION_DATE): fecha original de adopción desconocida | **Última enmienda**: 2026-12-17
