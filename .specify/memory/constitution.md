@@ -1,21 +1,20 @@
 <!--
 Informe de impacto de sincronización
-- Cambio de versión: 1.0.0 -> 1.1.0 (se amplían de forma sustancial las
-  reglas de pruebas y arquitectura con TDD obligatorio y localización al español).
-- Principios modificados: Behavior Compatibility -> Compatibilidad del
-  comportamiento; GraphQL as an Intermediary -> GraphQL como intermediario;
-  Existing Tests as Contracts -> TDD y pruebas como contratos;
-  Security Parity -> Paridad de seguridad;
-  Incremental, Verifiable Migration -> Migración incremental y verificable.
-- Secciones agregadas: ninguna.
+- Cambio de versión: 1.1.0 -> 1.2.0 (se amplían materialmente las restricciones
+  de arquitectura GraphQL, tipado, validación, pruebas y despliegue).
+- Principios modificados: II. GraphQL como intermediario; III. TDD y pruebas
+  como contratos; IV. Paridad de seguridad; V. Migración incremental y
+  verificable.
+- Secciones agregadas: ninguna. Se ampliaron Architecture Constraints y
+  Development Workflow.
 - Secciones eliminadas: ninguna.
-- Pendientes: confirmar la fecha original de ratificación; especificar la
-  migración de GraphQL como una funcionalidad mediante Spec Kit.
+- Pendientes: confirmar la fecha original de ratificación; especificar e
+  implementar la migración GraphQL y validar compatibilidad de las dependencias.
 -->
 
 # Constitución de Cafetería Origen
 
-## Principios fundamentales
+## Core Principles
 
 ### I. Compatibilidad del comportamiento
 Toda funcionalidad existente visible para usuarios y todo comportamiento
@@ -44,36 +43,68 @@ observable más cercano. Las pruebas funcionales existentes DEBEN seguir
 pasando y NO DEBEN eliminarse, debilitarse ni reescribirse para acomodar la
 migración. Solo pueden cambiarse para corregir un defecto demostrado, siempre
 que la conducta equivalente siga cubierta. Las operaciones nuevas de GraphQL
-DEBEN probar su comportamiento, autorización y errores pertinentes.
+DEBEN probar su comportamiento, autorización, validación y errores pertinentes.
+Las mutaciones exclusivas de pruebas DEBEN probarse para confirmar que no se
+registren ni ejecuten en producción.
 
 ### IV. Paridad de seguridad
 GraphQL DEBE preservar las garantías de seguridad de la aplicación existente,
 incluidas autenticación, autorización, comportamiento de sesión, validación
 de entradas, protecciones CSRF cuando correspondan y manejo seguro de errores.
 Cada resolver DEBE aplicar las mismas reglas de acceso que la operación que
-expone; la visibilidad del esquema no constituye autorización.
+expone; la visibilidad del esquema no constituye autorización. La capa de
+seguridad GraphQL DEBE limitar profundidad, costo y alias, y normalizar errores
+con `formatError` sin filtrar detalles internos. Las mutaciones DEBEN validar
+sus entradas con Zod; los errores de validación DEBEN convertirse en errores
+GraphQL `BAD_USER_INPUT` con mensajes legibles y sin exponer información
+confidencial.
 
 ### V. Migración incremental y verificable
 La migración DEBE avanzar en pasos pequeños y revisables. Cada paso DEBE
 preservar el comportamiento vigente, pasar las pruebas existentes pertinentes
 y agregar pruebas enfocadas para la nueva conducta de GraphQL. Los cambios
 DEBEN ser reversibles cuando sea práctico y los errores DEBEN informarse, no
-ocultarse mediante comportamientos alternativos silenciosos.
+ocultarse mediante comportamientos alternativos silenciosos. El arranque
+documentado con Docker Compose DEBE seguir funcionando con
+`docker compose up -d --build`.
 
-## Restricciones de arquitectura
+## Architecture Constraints
 
 El proyecto usa TypeScript, Express, PostgreSQL y un frontend estático.
 GraphQL DEBE integrarse con esta arquitectura sin reemplazar la capa de
-servicios ni cambiar la propiedad de los datos. El esquema es el contrato
-entre el frontend y la capa GraphQL; los resolvers adaptan ese contrato a los
-servicios existentes. Los nombres de dominio, operaciones, tipos GraphQL,
-pruebas, archivos y documentación nuevos o modificados DEBEN estar en español
-y seguir las convenciones establecidas por el proyecto. Se conservan los
-nombres exigidos por tecnologías, bibliotecas y protocolos externos, así como
-los contratos públicos existentes, salvo que su cambio tenga aprobación y un
-plan de migración documentados en la especificación.
+servicios ni cambiar la propiedad de los datos. El servidor DEBE usar Apollo
+Server 4 (`@apollo/server`) con `expressMiddleware` sobre Express y `graphql`
+16; las versiones DEBEN fijarse explícitamente en `package.json`, sin rangos
+de versión, y mantenerse compatibles entre sí. TypeScript DEBE compilar con
+`strict: true`; el tipo `any` está prohibido, incluidos los resolvers.
 
-## Flujo de desarrollo
+El SDL DEBE ser la única fuente de verdad para los esquemas GraphQL. Los tipos
+de resolvers DEBEN generarse desde SDL con GraphQL Code Generator y
+`@graphql-codegen/typescript-resolvers`; `npm run codegen` DEBE regenerarlos
+de forma reproducible. Las mutaciones exclusivas de pruebas también DEBEN
+definirse en SDL de pruebas y cargarse únicamente con `NODE_ENV=test`; las
+mutaciones `resetear` y `sembrar` NO DEBEN formar parte del esquema ni estar
+disponibles en producción.
+
+La implementación DEBE conservar esta estructura, con nombres y artefactos
+nuevos en español cuando no sean nombres propios de bibliotecas o protocolos:
+`src/graphql/schema.graphql`, `src/graphql/resolvers/` con un archivo por
+tipo, `src/graphql/contexto.ts` para el usuario de sesión y los loaders,
+`src/graphql/loaders.ts` para DataLoader, y
+`src/graphql/seguridad.ts` para los límites de profundidad, costo y alias, así
+como `formatError`. Los resolvers DEBEN ser delgados: validar entradas,
+comprobar roles y delegar operaciones a `services/`; la lógica de negocio NO
+DEBE trasladarse a los resolvers.
+
+GraphQL DEBE adaptarse al esquema de autenticación y sesiones existente. El
+contexto DEBE exponer únicamente la identidad de sesión necesaria y los
+loaders por petición; los loaders NO DEBEN permitir compartir datos entre
+usuarios o solicitudes con permisos diferentes. Docker Compose DEBE conservar
+la base de datos con usuario y contraseña propios correspondientes a la falla
+24 documentada del proyecto; la migración no DEBE eliminar ni cambiar ese
+requisito.
+
+## Development Workflow
 
 Antes de implementar, la especificación DEBE inventariar las funcionalidades
 existentes, operaciones REST, reglas de autorización pertinentes y pruebas
@@ -82,11 +113,13 @@ escribirse y ejecutarse antes de la implementación, confirmando el fallo
 esperado. La batería funcional existente DEBE ejecutarse como línea base y
 después de la migración; toda conducta nueva DEBE tener pruebas enfocadas.
 Las revisiones DEBEN verificar TDD, compatibilidad del comportamiento,
-reutilización de la capa de servicios, paridad de seguridad, localización y
-que ninguna prueba existente se haya debilitado para obtener un resultado
-exitoso.
+reutilización de la capa de servicios, paridad de seguridad, localización,
+tipado estricto, generación reproducible de tipos y que ninguna prueba
+existente se haya debilitado para obtener un resultado exitoso. La validación
+DEBE incluir los scripts de pruebas y compilación pertinentes y comprobar que
+el entorno de prueba habilita `resetear` y `sembrar` exclusivamente en tests.
 
-## Gobernanza
+## Governance
 
 Esta constitución rige las especificaciones, los planes, la implementación y
 las revisiones de funcionalidades. Toda enmienda DEBE incluirse en un cambio
@@ -99,4 +132,4 @@ enmienda aprobada o una revisión del alcance de la funcionalidad. El
 cumplimiento se verifica durante la planificación y la revisión de código,
 incluidos los resultados de pruebas y los impactos de compatibilidad.
 
-**Versión**: 1.1.0 | **Ratificada**: TODO(RATIFICATION_DATE): fecha original de adopción desconocida | **Última enmienda**: 2026-12-17
+**Version**: 1.2.0 | **Ratified**: TODO(RATIFICATION_DATE): fecha original de adopción desconocida | **Last Amended**: 2026-12-17
