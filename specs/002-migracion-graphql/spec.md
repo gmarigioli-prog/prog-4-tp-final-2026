@@ -1,0 +1,238 @@
+# Feature Specification: Migración de la API y el frontend a GraphQL
+
+**Feature Branch**: `002-migracion-graphql`
+
+**Created**: 2026-12-17
+
+**Status**: Draft
+
+**Input**: User description: "Quiero migrar el front end de la página y la API a GraphQL de acuerdo con las especificaciones ya acordadas. Es importante que no se borren funcionalidades ya establecidas ni que se modifiquen los tests mas allá de adaptarlos al cambio. Es necesario que los cambios realizados sigan el método de TDD."
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Usar el sitio público (Priority: P1)
+
+Como cliente, quiero consultar y filtrar el catálogo, armar un pedido y publicar
+una reseña en el sitio, para seguir usando las funciones actuales sin depender
+de la API REST retirada.
+
+**Why this priority**: El catálogo y la realización de pedidos son el flujo
+principal del sitio.
+
+**Independent Test**: Completar desde el sitio una búsqueda de productos,
+agregar productos al carrito, enviar un pedido y consultar o publicar reseñas;
+verificar que los datos y resultados de negocio coincidan con el comportamiento
+vigente.
+
+**Acceptance Scenarios**:
+
+1. **Given** que el catálogo tiene productos, **When** un cliente lo consulta o
+   aplica filtros de tipo, variedad o texto de búsqueda, **Then** ve los mismos
+   productos y datos que antes de la migración.
+2. **Given** que el cliente agregó productos al carrito, **When** confirma el
+   pedido, **Then** el pedido se guarda y su total se calcula con las reglas de
+   negocio existentes.
+3. **Given** que hay reseñas existentes, **When** un cliente abre la sección de
+   reseñas, **Then** puede consultarlas y publicar una nueva; los usuarios con
+   permiso conservan la capacidad existente de eliminar reseñas.
+
+---
+
+### User Story 2 - Iniciar sesión y usar el panel (Priority: P1)
+
+Como miembro del personal, quiero iniciar y cerrar sesión y operar las
+funciones habilitadas para mi rol, para que el panel conserve su comportamiento
+y sus controles de acceso después de la migración.
+
+**Why this priority**: El panel y la sesión permiten administrar el servicio
+diario de la cafetería.
+
+**Independent Test**: Probar inicio de sesión, consulta del usuario actual,
+cierre de sesión y acceso a las funciones permitidas y denegadas para distintos
+roles; verificar que la cookie y las reglas de sesión se conserven.
+
+**Acceptance Scenarios**:
+
+1. **Given** credenciales válidas, **When** el usuario inicia sesión, **Then**
+   obtiene su sesión y el panel muestra las funciones permitidas por su rol.
+2. **Given** una sesión activa, **When** el usuario consulta su identidad o
+   cierra sesión, **Then** se mantiene el resultado vigente y el cierre invalida
+   la sesión según el comportamiento establecido.
+3. **Given** un usuario sin el rol requerido o sin sesión, **When** intenta una
+   función protegida, **Then** la operación se rechaza sin revelar información
+   protegida ni modificar datos.
+
+---
+
+### User Story 3 - Administrar pedidos, catálogo y reportes (Priority: P2)
+
+Como administrador o miembro del personal autorizado, quiero consultar y
+gestionar los pedidos, productos, usuarios y reportes que hoy ofrece el panel,
+para que la migración no elimine ninguna capacidad administrativa.
+
+**Why this priority**: Estas funciones mantienen la operación, la configuración
+del catálogo y la visibilidad de las ventas.
+
+**Independent Test**: Desde el panel, consultar pedidos y sus detalles, cambiar
+un estado, ejecutar las operaciones de catálogo y usuarios disponibles según
+el rol, y consultar cada reporte existente.
+
+**Acceptance Scenarios**:
+
+1. **Given** pedidos registrados, **When** el personal consulta la lista o un
+   pedido y actualiza su estado, **Then** ve los mismos datos y la modificación
+   persiste como antes.
+2. **Given** un administrador autorizado, **When** administra productos o
+   usuarios, **Then** puede realizar las operaciones existentes y los roles no
+   autorizados continúan rechazados.
+3. **Given** ventas registradas, **When** el administrador consulta facturación,
+   unidades por tipo, producto más vendido, ticket promedio o ventas por
+   variedad, **Then** cada reporte mantiene su significado y resultado.
+
+---
+
+### User Story 4 - Mantener seguridad y recursos existentes (Priority: P1)
+
+Como responsable del proyecto, quiero que la migración conserve las medidas de
+seguridad, la persistencia, la salud del servicio y la carga de imágenes, para
+que el cambio de interfaz no rompa las operaciones ni las garantías existentes.
+
+**Why this priority**: La API y el frontend comparten sesión, controles de
+seguridad, recursos y almacenamiento que deben sobrevivir al cambio.
+
+**Independent Test**: Ejecutar los casos funcionales y de seguridad migrados,
+probar la ruta de salud y la carga y consulta de imágenes, y levantar el
+proyecto con el procedimiento Docker Compose documentado.
+
+**Acceptance Scenarios**:
+
+1. **Given** una mutación sin protección CSRF válida, **When** se envía, **Then**
+   se rechaza; con token válido y permisos suficientes, conserva el resultado
+   permitido.
+2. **Given** un administrador con una imagen válida, **When** la carga por la
+   ruta existente, **Then** se conserva la respuesta y la imagen queda
+   disponible en la ruta de publicación existente.
+3. **Given** que se consulta `GET /api/salud` o se inicia el proyecto con el
+   comando Docker Compose documentado, **When** el servicio está disponible,
+   **Then** la salud responde como antes y el entorno levanta correctamente.
+
+## Edge Cases
+
+- Consultar el catálogo con filtros vacíos, combinados o sin coincidencias.
+- Solicitar un producto o pedido inexistente y recibir el error funcional
+  equivalente sin filtrar detalles internos.
+- Enviar entradas inválidas, cantidades no permitidas o una mutación sin token
+  CSRF.
+- Usar una sesión expirada, inexistente o con un rol insuficiente.
+- Intentar acceder a una función REST retirada: no debe ejecutarse como una
+  operación REST alternativa.
+- Cargar una imagen inválida, demasiado grande o con extensión y contenido
+  incompatibles: se conservan los rechazos y límites actuales.
+- Ejecutar la preparación de datos de pruebas fuera de `NODE_ENV=test`: las
+  operaciones de restablecimiento y siembra no deben estar disponibles.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: El sitio público DEBE conservar la consulta y filtrado del
+  catálogo, consulta de variedades y detalle de productos, carrito persistido,
+  creación de pedidos con total calculado y consulta y creación de reseñas. La
+  capacidad existente de eliminar reseñas también DEBE seguir disponible con
+  la autorización correspondiente.
+- **FR-002**: El panel DEBE conservar inicio y cierre de sesión, consulta de la
+  sesión actual, resumen y reportes, consulta y actualización de pedidos,
+  administración de productos y usuarios, cambio de contraseña, prueba de
+  conexión y consulta de diagnóstico, respetando los permisos existentes.
+- **FR-003**: El frontend público y el panel DEBEN realizar sus operaciones de
+  API mediante GraphQL, sin perder los flujos ni los mensajes funcionales
+  existentes.
+- **FR-004**: Todas las operaciones de API DEBEN estar disponibles mediante
+  `POST /graphql`, excepto `GET /api/salud` y la ruta existente
+  `POST /api/admin/subir-archivo`, que se conservan. La publicación bajo
+  `/uploads/` DEBE seguir disponible. La carga y publicación de imágenes DEBE
+  mantener sus límites, validaciones y resultados actuales.
+- **FR-005**: Las rutas REST de negocio que no sean las excepciones de FR-004
+  DEBEN eliminarse; no deben actuar como rutas alternativas después de la
+  migración.
+- **FR-006**: La base de datos, los servicios y reglas de negocio existentes,
+  el middleware y la cookie de sesión, la configuración de Docker Compose y la
+  ruta de salud DEBEN conservarse. La migración no debe introducir cambios de
+  persistencia ni volver a implementar reglas de negocio en la interfaz.
+- **FR-007**: La autenticación, autorización, manejo de sesión, protección
+  CSRF, límites de intentos, validación de entradas y respuestas de seguridad
+  DEBEN mantener las garantías actuales. El mecanismo para obtener el token
+  CSRF DEBE migrar sin conservar un endpoint REST adicional. Las operaciones
+  protegidas deben seguir rechazando sesiones o roles no autorizados.
+- **FR-008**: Las pruebas funcionales y de seguridad existentes DEBEN adaptarse
+  al nuevo contrato cuando sea necesario, pero no eliminarse ni debilitarse.
+  Deben conservar las verificaciones y cobertura anteriores; las pruebas
+  estáticas solo deben cambiar si una verificación depende directamente de una
+  ruta o cliente REST retirado, preservando la intención de seguridad.
+- **FR-009**: Cada cambio DEBE seguir TDD: escribir y ejecutar primero una
+  prueba relevante que demuestre el comportamiento esperado, comprobar el
+  fallo pertinente, implementar para hacerla pasar y refactorizar con las
+  pruebas en verde.
+- **FR-010**: En `NODE_ENV=test`, los procesos de preparación y limpieza DEBEN
+  disponer de las operaciones `resetear` y `sembrar` para iniciar pruebas con
+  datos deterministas. Esas operaciones NO DEBEN estar disponibles en
+  producción.
+- **FR-011**: Las funciones de diagnóstico existentes que sean parte del
+  contrato observable DEBEN conservar sus resultados seguros por el nuevo
+  contrato; nunca deben exponer secretos, credenciales ni trazas internas.
+- **FR-012**: Los nombres y artefactos nuevos o modificados DEBEN seguir la
+  convención de idioma español del proyecto. La solución DEBE cumplir la
+  constitución vigente, incluidas sus restricciones técnicas de arquitectura,
+  tipado y generación de tipos.
+
+### Key Entities
+
+- **Producto**: artículo del catálogo con sus datos de presentación, filtros y
+  precio calculado.
+- **Pedido**: compra con mesa, cliente, productos, cantidades, total, estado y
+  fecha.
+- **Usuario y sesión**: identidad, rol y sesión autenticada que habilita las
+  operaciones del panel.
+- **Reseña**: comentario público con autor, contenido y calificación.
+- **Reporte**: agregación de ventas y pedidos presentada en el panel.
+- **Imagen**: archivo validado asociado a la función administrativa de carga y
+  disponible mediante la ruta existente.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: El 100 % de los flujos públicos enumerados en FR-001 se completa
+  después de la migración con los mismos resultados de negocio.
+- **SC-002**: El 100 % de las funciones administrativas enumeradas en FR-002
+  sigue disponible para los roles que actualmente tienen permiso.
+- **SC-003**: Cada operación REST de negocio inventariada tiene una operación
+  GraphQL equivalente; solo permanecen las dos excepciones enumeradas en
+  FR-004.
+- **SC-004**: El 100 % de los casos funcionales y de seguridad existentes sigue
+  representado y ejecutable tras adaptar su transporte, sin reducción de
+  expectativas ni cobertura.
+- **SC-005**: Todos los casos TDD de la migración registran una prueba previa
+  al cambio que demuestra el comportamiento objetivo y pasan tras implementar
+  el cambio.
+- **SC-006**: La ruta de salud, la carga y publicación de imágenes y el
+  procedimiento Docker Compose documentado siguen operativos.
+- **SC-007**: Ninguna prueba o petición en producción puede acceder a las
+  operaciones de restablecimiento o siembra reservadas para el entorno de
+  pruebas.
+
+## Assumptions
+
+- La constitución vigente es la fuente normativa para las decisiones técnicas
+  ya acordadas; esta especificación define alcance y comportamiento, no vuelve
+  a decidirlas.
+- La excepción de carga de imágenes corresponde a la ruta administrativa
+  existente y su ruta de publicación actual; ambas permanecen operativas.
+- Se conserva el comportamiento y las reglas de negocio actuales, no las
+  vulnerabilidades que las pruebas de seguridad exigen corregir.
+- Las pruebas pueden cambiar el transporte, las rutas de solicitud y las
+  aserciones que dependan exclusivamente del formato REST, siempre que se
+  mantenga la misma verificación de conducta, permisos y seguridad.
+- El soporte para las operaciones de restablecimiento y siembra está limitado
+  a `NODE_ENV=test`; las pruebas funcionales y de seguridad deben comenzar con
+  datos reproducibles.
