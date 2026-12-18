@@ -1,15 +1,16 @@
 <!--
 Informe de impacto de sincronización
-- Cambio de versión: 1.1.0 -> 1.2.0 (se amplían materialmente las restricciones
-  de arquitectura GraphQL, tipado, validación, pruebas y despliegue).
-- Principios modificados: II. GraphQL como intermediario; III. TDD y pruebas
-  como contratos; IV. Paridad de seguridad; V. Migración incremental y
-  verificable.
+- Cambio de versión: 1.2.0 -> 2.0.0 (se redefine de forma incompatible la
+  compatibilidad del transporte: REST se reemplaza por GraphQL y se migran sus
+  consumidores y pruebas).
+- Principios modificados: I. Compatibilidad del comportamiento; II. GraphQL
+  como intermediario; III. TDD y pruebas como contratos; V. Migración
+  incremental y verificable.
 - Secciones agregadas: ninguna. Se ampliaron Architecture Constraints y
-  Development Workflow.
+  Development Workflow con el alcance y las excepciones de la migración.
 - Secciones eliminadas: ninguna.
-- Pendientes: confirmar la fecha original de ratificación; especificar e
-  implementar la migración GraphQL y validar compatibilidad de las dependencias.
+- Pendientes: confirmar la fecha original de ratificación; especificar la
+  migración GraphQL y sus criterios de aceptación.
 -->
 
 # Constitución de Cafetería Origen
@@ -17,21 +18,23 @@ Informe de impacto de sincronización
 ## Core Principles
 
 ### I. Compatibilidad del comportamiento
-Toda funcionalidad existente visible para usuarios y todo comportamiento
-documentado de la API DEBE conservarse durante y después de los cambios
-arquitectónicos. Cualquier cambio de comportamiento, contrato o flujo de
-usuario requiere aprobación explícita en la especificación de la funcionalidad,
-incluido su impacto y plan de migración; no DEBE introducirse como efecto
-secundario de trasladar código a GraphQL.
+Toda funcionalidad existente visible para usuarios y toda regla de negocio
+DEBE conservarse durante y después de los cambios arquitectónicos. Un cambio
+de transporte expresamente aprobado, como la sustitución de REST por GraphQL,
+puede cambiar contratos de API y requerir migrar clientes y pruebas; no puede
+alterar las funciones de negocio. Cualquier otro cambio de comportamiento o
+flujo de usuario requiere aprobación explícita en la especificación, incluido
+su impacto y plan de migración.
 
 ### II. GraphQL como intermediario
-GraphQL DEBE proporcionar la capa de consultas y mutaciones utilizada por el
-frontend durante la migración y delegar las operaciones de negocio a la capa de
-servicios existente. Los resolvers NO DEBEN duplicar reglas de negocio ni
-acceder directamente a la base de datos. Los endpoints REST existentes DEBEN
-seguir siendo compatibles mientras haya consumidores o pruebas que dependan
-de ellos; su retiro requiere aprobación explícita y un plan de migración
-compatible con versiones anteriores.
+GraphQL DEBE reemplazar la API REST para las funciones de la aplicación:
+todas las operaciones de API DEBEN servirse por `POST /graphql`, excepto
+`GET /api/salud` y la ruta existente de subida de imágenes, que se conservan.
+Las rutas REST restantes DEBEN eliminarse después de migrar sus consumidores.
+El frontend, el panel y las pruebas funcionales y de seguridad DEBEN migrarse
+al nuevo contrato, conservando las funciones y cobertura previas. Los resolvers
+NO DEBEN duplicar reglas de negocio ni acceder directamente a la base de datos;
+DEBEN delegar las operaciones a la capa de servicios existente.
 
 ### III. TDD y pruebas como contratos
 Todo cambio DEBE seguir el ciclo TDD: escribir primero una prueba automatizada
@@ -40,11 +43,13 @@ hacerla pasar y luego refactorizar manteniendo las pruebas en verde. Esto
 también aplica a cambios de esquema, resolvers y cliente. Si la conducta no
 puede comprobarse directamente, la prueba DEBE validar el contrato o artefacto
 observable más cercano. Las pruebas funcionales existentes DEBEN seguir
-pasando y NO DEBEN eliminarse, debilitarse ni reescribirse para acomodar la
-migración. Solo pueden cambiarse para corregir un defecto demostrado, siempre
-que la conducta equivalente siga cubierta. Las operaciones nuevas de GraphQL
-DEBEN probar su comportamiento, autorización, validación y errores pertinentes.
-Las mutaciones exclusivas de pruebas DEBEN probarse para confirmar que no se
+pasando después de migrarse. Las pruebas existentes PUEDEN adaptarse para
+enviar solicitudes a GraphQL, pero NO DEBEN eliminarse ni debilitarse. La
+migración DEBE conservar sus verificaciones funcionales, de seguridad,
+autorización y errores; el cambio de transporte no es motivo válido para
+eliminar expectativas ni reducir cobertura. Las operaciones de GraphQL DEBEN
+probar su comportamiento, autorización, validación y errores pertinentes. Las
+mutaciones exclusivas de pruebas DEBEN probarse para confirmar que no se
 registren ni ejecuten en producción.
 
 ### IV. Paridad de seguridad
@@ -62,11 +67,13 @@ confidencial.
 ### V. Migración incremental y verificable
 La migración DEBE avanzar en pasos pequeños y revisables. Cada paso DEBE
 preservar el comportamiento vigente, pasar las pruebas existentes pertinentes
-y agregar pruebas enfocadas para la nueva conducta de GraphQL. Los cambios
-DEBEN ser reversibles cuando sea práctico y los errores DEBEN informarse, no
-ocultarse mediante comportamientos alternativos silenciosos. El arranque
-documentado con Docker Compose DEBE seguir funcionando con
-`docker compose up -d --build`.
+y agregar pruebas enfocadas para la nueva conducta de GraphQL. Las etapas
+pueden migrar conjuntamente un consumidor y sus operaciones; el resultado
+final NO DEBE conservar rutas REST salvo las excepciones expresamente
+indicadas. Los cambios DEBEN ser reversibles cuando sea práctico y los errores
+DEBEN informarse, no ocultarse mediante comportamientos alternativos
+silenciosos. El arranque documentado con Docker Compose DEBE seguir funcionando
+con `docker compose up -d --build`.
 
 ## Architecture Constraints
 
@@ -102,16 +109,21 @@ loaders por petición; los loaders NO DEBEN permitir compartir datos entre
 usuarios o solicitudes con permisos diferentes. Docker Compose DEBE conservar
 la base de datos con usuario y contraseña propios correspondientes a la falla
 24 documentada del proyecto; la migración no DEBE eliminar ni cambiar ese
-requisito.
+requisito. También DEBEN conservarse la base de datos, las reglas de negocio,
+`services/`, `middleware/sesion.ts`, la cookie de sesión, `GET /api/salud`,
+Docker Compose y la ruta actual de subida de imágenes. El sitio y el panel en
+`public/js/` DEBEN consumir GraphQL en lugar de las rutas REST retiradas.
 
 ## Development Workflow
 
 Antes de implementar, la especificación DEBE inventariar las funcionalidades
-existentes, operaciones REST, reglas de autorización pertinentes y pruebas
-afectadas. Para cada cambio, la prueba que demuestra el requisito DEBE
-escribirse y ejecutarse antes de la implementación, confirmando el fallo
-esperado. La batería funcional existente DEBE ejecutarse como línea base y
-después de la migración; toda conducta nueva DEBE tener pruebas enfocadas.
+existentes, operaciones REST, consumidores, excepciones preservadas, reglas de
+autorización pertinentes y pruebas afectadas. Para cada cambio, la prueba que
+demuestra el requisito DEBE escribirse y ejecutarse antes de la implementación,
+confirmando el fallo esperado. Las pruebas funcionales y de seguridad DEBEN
+migrarse a GraphQL y conservar las verificaciones y cobertura originales.
+La batería completa DEBE ejecutarse como línea base y después de la migración;
+toda conducta nueva DEBE tener pruebas enfocadas.
 Las revisiones DEBEN verificar TDD, compatibilidad del comportamiento,
 reutilización de la capa de servicios, paridad de seguridad, localización,
 tipado estricto, generación reproducible de tipos y que ninguna prueba
@@ -132,4 +144,4 @@ enmienda aprobada o una revisión del alcance de la funcionalidad. El
 cumplimiento se verifica durante la planificación y la revisión de código,
 incluidos los resultados de pruebas y los impactos de compatibilidad.
 
-**Version**: 1.2.0 | **Ratified**: TODO(RATIFICATION_DATE): fecha original de adopción desconocida | **Last Amended**: 2026-12-17
+**Version**: 2.0.0 | **Ratified**: TODO(RATIFICATION_DATE): fecha original de adopción desconocida | **Last Amended**: 2026-12-17
