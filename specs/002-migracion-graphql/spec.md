@@ -8,6 +8,12 @@
 
 **Input**: User description: "Quiero migrar el front end de la página y la API a GraphQL de acuerdo con las especificaciones ya acordadas. Es importante que no se borren funcionalidades ya establecidas ni que se modifiquen los tests mas allá de adaptarlos al cambio. Es necesario que los cambios realizados sigan el método de TDD."
 
+## Clarifications
+
+### Session 2026-12-17
+
+- Q: ¿Quién debe poder eliminar reseñas una vez que la función pase a GraphQL? → A: Solo administradores pueden eliminar reseñas.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Usar el sitio público (Priority: P1)
@@ -33,8 +39,8 @@ vigente.
    pedido, **Then** el pedido se guarda y su total se calcula con las reglas de
    negocio existentes.
 3. **Given** que hay reseñas existentes, **When** un cliente abre la sección de
-   reseñas, **Then** puede consultarlas y publicar una nueva; los usuarios con
-   permiso conservan la capacidad existente de eliminar reseñas.
+   reseñas, **Then** puede consultarlas y publicar una nueva conservando las
+   respuestas y validaciones actuales.
 
 ---
 
@@ -88,6 +94,9 @@ el rol, y consultar cada reporte existente.
 3. **Given** ventas registradas, **When** el administrador consulta facturación,
    unidades por tipo, producto más vendido, ticket promedio o ventas por
    variedad, **Then** cada reporte mantiene su significado y resultado.
+4. **Given** una reseña existente, **When** un administrador la elimina,
+   **Then** deja de aparecer; un usuario anónimo o sin rol de administrador no
+   puede eliminarla.
 
 ---
 
@@ -130,6 +139,8 @@ proyecto con el procedimiento Docker Compose documentado.
   incompatibles: se conservan los rechazos y límites actuales.
 - Ejecutar la preparación de datos de pruebas fuera de `NODE_ENV=test`: las
   operaciones de restablecimiento y siembra no deben estar disponibles.
+- Intentar eliminar una reseña sin sesión o con un rol distinto de
+  administrador: la operación se rechaza y la reseña permanece.
 
 ## Requirements *(mandatory)*
 
@@ -137,9 +148,7 @@ proyecto con el procedimiento Docker Compose documentado.
 
 - **FR-001**: El sitio público DEBE conservar la consulta y filtrado del
   catálogo, consulta de variedades y detalle de productos, carrito persistido,
-  creación de pedidos con total calculado y consulta y creación de reseñas. La
-  capacidad existente de eliminar reseñas también DEBE seguir disponible con
-  la autorización correspondiente.
+  creación de pedidos con total calculado y consulta y creación de reseñas.
 - **FR-002**: El panel DEBE conservar inicio y cierre de sesión, consulta de la
   sesión actual, resumen y reportes, consulta y actualización de pedidos,
   administración de productos y usuarios, cambio de contraseña, prueba de
@@ -184,6 +193,9 @@ proyecto con el procedimiento Docker Compose documentado.
   convención de idioma español del proyecto. La solución DEBE cumplir la
   constitución vigente, incluidas sus restricciones técnicas de arquitectura,
   tipado y generación de tipos.
+- **FR-013**: Solo los usuarios con rol de administrador DEBEN poder eliminar
+  reseñas; los usuarios anónimos y los usuarios con otros roles DEBEN recibir
+  una respuesta de acceso denegado sin que se elimine la reseña.
 
 ### Key Entities
 
