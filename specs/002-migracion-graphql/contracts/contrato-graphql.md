@@ -21,15 +21,24 @@ operaciones que debe existir; SDL es la definición formal.
 | `reporteTicketPromedio` | — | Público, como la ruta actual | Promedio por pedido. |
 | `reporteVentasPorVariedad(variedad)` | variedad | Público, como la ruta actual | Ventas agrupadas por producto para variedad válida. |
 | `usuarios` | — | `admin` | Usuarios sin contraseñas ni secretos. |
-| `yo` | — | Público; `null` sin sesión | Identidad de la cookie de sesión actual. |
+| `yo` | — | Sesión requerida | Identidad de la cookie de sesión actual; sin sesión produce `UNAUTHENTICATED`, conservando el rechazo actual (HTTP 401). |
 | `diagnostico` | — | `admin`, como la ruta actual | Datos de diagnóstico no sensibles, sin secretos ni stack traces. |
+
+### Resumen del panel
+
+El panel conserva cuatro tarjetas: facturación total, pedidos registrados,
+producto más vendido y unidades vendidas por tipo. El cliente solicita esos
+datos en una sola operación GraphQL mediante los campos raíz existentes:
+`reporteFacturacion`, `reporteMasVendido` y `reporteCantidadVendida`.
+`reporteFacturacion` aporta las dos primeras tarjetas (`facturado` y `pedidos`).
+No se añade un resolver o una regla de negocio de resumen independiente.
 
 ## Mutaciones de producción
 
 | Campo | Entrada | Acceso | Resultado |
 |---|---|---|---|
 | `login` | username, password | Público con protección CSRF/origen | Usuario público y cookie `sid`; actualiza cookie CSRF. Errores de credenciales genéricos. |
-| `logout` | — | Sesión actual | Invalida sesión del servidor y limpia cookie; devuelve confirmación. |
+| `logout` | — | Público con CSRF, como la ruta actual | Invalida la sesión si existe y limpia cookie; devuelve confirmación. |
 | `crearPedido` | mesa, cliente, items (productoId y cantidad) | Público con CSRF | Pedido con total calculado por servicio. |
 | `cambiarEstadoPedido` | id, estado | Público con CSRF, como la ruta actual | Pedido actualizado o error de no encontrado/validación. |
 | `crearResena` | autor, texto, calificación | Público con CSRF | Reseña creada. Entradas inválidas producen `BAD_USER_INPUT`. |
@@ -81,8 +90,9 @@ producción.
 
 ## Mapa de compatibilidad
 
-El inventario de las rutas Express actuales se traduce una a una: catálogo,
-pedidos, autenticación/sesión, comentarios, reportes, usuarios/productos
-administrativos y diagnóstico. Las rutas CSRF auxiliares desaparecen tras
-integrar la entrega del token a la carga del frontend; salud, subida de imagen
-y serving de archivos son las únicas excepciones HTTP.
+El inventario completo de rutas, consumidores y suites afectadas está en
+[spec.md, Inventario de rutas REST, consumidores y pruebas](../spec.md#inventario-de-rutas-rest-consumidores-y-pruebas).
+La correspondencia caso por caso de los tests existentes está en
+[matriz-pruebas-migracion.md](../matriz-pruebas-migracion.md). Las rutas REST de
+negocio se retiran después de migrar sus consumidores; salud, subida de imagen
+y serving de archivos son las excepciones HTTP preservadas.

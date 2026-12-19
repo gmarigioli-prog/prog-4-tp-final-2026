@@ -14,6 +14,11 @@
 
 - Q: ¿Quién debe poder eliminar reseñas una vez que la función pase a GraphQL? → A: Solo administradores pueden eliminar reseñas.
 
+### Session 2026-12-18
+
+- Q: ¿Cuántas tarjetas debe conservar el resumen del panel y qué información muestra cada una? → A: Cuatro: facturación total, pedidos registrados, producto más vendido y unidades vendidas por tipo.
+- Q: ¿Dónde debe quedar registrada la evidencia de que cada prueba de migración falló antes de implementar y pasó después? → A: En un registro TDD enlazado al PR.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Usar el sitio público (Priority: P1)
@@ -97,6 +102,10 @@ el rol, y consultar cada reporte existente.
 4. **Given** una reseña existente, **When** un administrador la elimina,
    **Then** deja de aparecer; un usuario anónimo o sin rol de administrador no
    puede eliminarla.
+5. **Given** ventas registradas, **When** el administrador abre el resumen del
+   panel, **Then** conserva las cuatro tarjetas de facturación total, pedidos
+   registrados, producto más vendido y unidades vendidas por tipo con sus
+   resultados actuales.
 
 ---
 
@@ -125,6 +134,45 @@ proyecto con el procedimiento Docker Compose documentado.
    comando Docker Compose documentado, **When** el servicio está disponible,
    **Then** la salud responde como antes y el entorno levanta correctamente.
 
+## Inventario de rutas REST, consumidores y pruebas
+
+Este inventario es la línea base de compatibilidad para SC-003 y SC-004. La
+matriz caso por caso de las pruebas actuales se mantiene en
+[matriz-pruebas-migracion.md](matriz-pruebas-migracion.md).
+
+| Ruta REST actual | Destino o disposición | Consumidor actual | Acceso actual | Pruebas existentes afectadas |
+|---|---|---|---|---|
+| `POST /api/auth/login` | `Mutation.login` | `src/public/js/admin.js` | Público; límite de intentos; actualmente excluido del middleware CSRF | `tests/auth.test.ts`, `tests/seguridad-login.test.ts`, `tests/seguridad-fuerza-bruta.test.ts`, `tests/seguridad.test.ts` |
+| `POST /api/auth/logout` | `Mutation.logout` | `src/public/js/admin.js` | CSRF; no exige sesión para responder | `tests/auth.test.ts`, `tests/seguridad.test.ts` |
+| `GET /api/auth/yo` | `Query.yo` | `src/public/js/admin.js` | Sesión requerida; sin sesión responde 401 | `tests/auth.test.ts`, `tests/seguridad-login.test.ts`, `tests/seguridad.test.ts` |
+| `GET /api/productos` | `Query.productos` | `src/public/js/app.js`, `src/public/js/admin.js` | Público | `tests/productos.test.ts`, `tests/seguridad.test.ts` |
+| `GET /api/productos/variedades` | `Query.variedades` | `src/public/js/app.js` | Público | `tests/productos.test.ts`; agregar caso específico si no existe |
+| `GET /api/productos/:id` | `Query.producto(id)` | `src/public/js/app.js` | Público | `tests/productos.test.ts`, `tests/seguridad.test.ts` |
+| `POST /api/pedidos` | `Mutation.crearPedido` | `src/public/js/app.js` | Público; CSRF | `tests/pedidos.test.ts`, `tests/seguridad.test.ts`, `tests/reportes.test.ts` |
+| `GET /api/pedidos` | `Query.pedidos` | `src/public/js/admin.js` | Público | `tests/pedidos.test.ts`, `tests/seguridad.test.ts` |
+| `GET /api/pedidos/:id` | `Query.pedido(id)` | `src/public/js/admin.js` | Público | `tests/pedidos.test.ts` |
+| `PATCH /api/pedidos/:id/estado` | `Mutation.cambiarEstadoPedido` | `src/public/js/admin.js` | Público; CSRF | `tests/pedidos.test.ts` |
+| `GET /api/comentarios` | `Query.resenas` | `src/public/js/app.js` | Público | `tests/seguridad.test.ts`; agregar caso funcional de consulta |
+| `POST /api/comentarios` | `Mutation.crearResena` | `src/public/js/app.js` | Público; CSRF | `tests/seguridad.test.ts`; agregar casos funcionales de reseña |
+| `DELETE /api/comentarios/:id` | `Mutation.eliminarResena` | Sin consumidor actual identificado en `public/js/` | Actualmente público; GraphQL exige `admin` según FR-013 | `tests/seguridad.test.ts`; agregar pruebas por rol |
+| `GET /api/reportes/facturacion` | `Query.reporteFacturacion` | `src/public/js/admin.js` | Público | `tests/reportes.test.ts` |
+| `GET /api/reportes/cantidad-vendida` | `Query.reporteCantidadVendida` | `src/public/js/admin.js` | Público | `tests/reportes.test.ts` |
+| `GET /api/reportes/mas-vendido` | `Query.reporteMasVendido` | `src/public/js/admin.js` | Público | `tests/reportes.test.ts` |
+| `GET /api/reportes/ticket-promedio` | `Query.reporteTicketPromedio` | `src/public/js/admin.js` | Público | `tests/reportes.test.ts` |
+| `GET /api/reportes/ventas-por-variedad` | `Query.reporteVentasPorVariedad(variedad)` | `src/public/js/admin.js` | Público | `tests/reportes.test.ts`, `tests/seguridad.test.ts` |
+| `GET /api/admin/usuarios` | `Query.usuarios` | `src/public/js/admin.js` | Sesión y rol `admin` | `tests/seguridad.test.ts` |
+| `PUT /api/admin/usuarios/:id` | `Mutation.actualizarUsuario` | `src/public/js/admin.js` | Sesión y rol `admin` | `tests/seguridad.test.ts` |
+| `POST /api/admin/productos` | `Mutation.crearProducto` | `src/public/js/admin.js` | Sesión y rol `admin` | `tests/seguridad.test.ts` |
+| `PUT /api/admin/productos/:id` | `Mutation.actualizarProducto` | `src/public/js/admin.js` | Sesión y rol `admin` | `tests/seguridad.test.ts` |
+| `DELETE /api/admin/productos/:id` | `Mutation.eliminarProducto` | `src/public/js/admin.js` | Sesión y rol `admin` | `tests/seguridad.test.ts` |
+| `POST /api/admin/cambiar-contrasena` | `Mutation.cambiarContrasena` | `src/public/js/admin.js` | Sesión y rol `admin`; CSRF | `tests/seguridad.test.ts` |
+| `POST /api/admin/probar-conexion` | `Mutation.probarConexion` | `src/public/js/admin.js` | Sesión y rol `admin`; CSRF | `tests/seguridad.test.ts` |
+| `GET /api/_diagnostico` | `Query.diagnostico` | `src/public/js/admin.js` | Sesión y rol `admin` | `tests/seguridad.test.ts` |
+| `GET /api/csrf-token` | Se retira; token emitido al servir el sitio y rotado al iniciar sesión | `src/public/js/app.js`, `src/public/js/admin.js`, `tests/helpers.ts` | Público | `tests/seguridad.test.ts` y pruebas de mutación |
+| `GET /api/salud` | Se conserva sin cambio | Compose/operación; sin consumidor JS identificado | Público | `tests/reportes.test.ts` |
+| `POST /api/admin/subir-archivo` | Se conserva sin cambio | `src/public/js/admin.js` | Sesión y rol `admin`; CSRF | `tests/seguridad.test.ts` |
+| `GET /uploads/*` | Se conserva como publicación estática | `src/public/js/app.js`, `src/public/js/admin.js` | Público | `tests/seguridad.test.ts`; agregar prueba de publicación |
+
 ## Edge Cases
 
 - Consultar el catálogo con filtros vacíos, combinados o sin coincidencias.
@@ -150,7 +198,9 @@ proyecto con el procedimiento Docker Compose documentado.
   catálogo, consulta de variedades y detalle de productos, carrito persistido,
   creación de pedidos con total calculado y consulta y creación de reseñas.
 - **FR-002**: El panel DEBE conservar inicio y cierre de sesión, consulta de la
-  sesión actual, resumen y reportes, consulta y actualización de pedidos,
+  sesión actual, resumen con las tarjetas facturación total, pedidos
+  registrados, producto más vendido y unidades vendidas por tipo, y reportes;
+  además, consulta y actualización de pedidos,
   administración de productos y usuarios, cambio de contraseña, prueba de
   conexión y consulta de diagnóstico, respetando los permisos existentes.
 - **FR-003**: El frontend público y el panel DEBEN realizar sus operaciones de
@@ -177,11 +227,14 @@ proyecto con el procedimiento Docker Compose documentado.
   al nuevo contrato cuando sea necesario, pero no eliminarse ni debilitarse.
   Deben conservar las verificaciones y cobertura anteriores; las pruebas
   estáticas solo deben cambiar si una verificación depende directamente de una
-  ruta o cliente REST retirado, preservando la intención de seguridad.
+  ruta o cliente REST retirado, preservando la intención de seguridad. Cada
+  caso existente DEBE conservarse en la
+  [matriz de migración de pruebas](matriz-pruebas-migracion.md).
 - **FR-009**: Cada cambio DEBE seguir TDD: escribir y ejecutar primero una
   prueba relevante que demuestre el comportamiento esperado, comprobar el
   fallo pertinente, implementar para hacerla pasar y refactorizar con las
-  pruebas en verde.
+  pruebas en verde. La evidencia de cada ciclo DEBE quedar en un registro TDD
+  enlazado al PR.
 - **FR-010**: En `NODE_ENV=test`, los procesos de preparación y limpieza DEBEN
   disponer de las operaciones `resetear` y `sembrar` para iniciar pruebas con
   datos deterministas. Esas operaciones NO DEBEN estar disponibles en
@@ -221,12 +274,14 @@ proyecto con el procedimiento Docker Compose documentado.
 - **SC-003**: Cada operación REST de negocio inventariada tiene una operación
   GraphQL equivalente; solo permanecen las dos excepciones enumeradas en
   FR-004.
-- **SC-004**: El 100 % de los casos funcionales y de seguridad existentes sigue
-  representado y ejecutable tras adaptar su transporte, sin reducción de
-  expectativas ni cobertura.
+- **SC-004**: El 100 % de los 57 casos funcionales y de seguridad inventariados
+  en la [matriz de migración](matriz-pruebas-migracion.md) sigue representado y
+  ejecutable tras adaptar su transporte, sin reducción de expectativas ni
+  cobertura.
 - **SC-005**: Todos los casos TDD de la migración registran una prueba previa
-  al cambio que demuestra el comportamiento objetivo y pasan tras implementar
-  el cambio.
+  al cambio que demuestra el comportamiento objetivo, el fallo esperado antes
+  de implementar y el resultado en verde después, en un registro TDD enlazado
+  al PR.
 - **SC-006**: La ruta de salud, la carga y publicación de imágenes y el
   procedimiento Docker Compose documentado siguen operativos.
 - **SC-007**: Ninguna prueba o petición en producción puede acceder a las
