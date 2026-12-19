@@ -39,8 +39,15 @@ Esperado:
 
 - Vitest ejecuta los tests existentes y nuevos en serie contra la base
   configurada para tests.
-- Supertest verifica `POST /graphql`, sesión, CSRF, errores, seguridad,
-  autorización y las dos excepciones HTTP.
+- Supertest verifica `POST /graphql`, cookies `sid` y `csrf` con
+  `SameSite=Lax`, `csrfPrevention` de Apollo, token doble para mutaciones
+  protegidas (excepto `login`), límite de cuerpo de 1 MB, rechazo de batching,
+  errores, autorización y las dos excepciones HTTP.
+- Una prueba de integración cuenta consultas SQL al cargar pedidos con sus
+  items y detecta consultas N+1.
+- Las mutaciones GraphQL protegidas rechazan token ausente o no coincidente y
+  aceptan cookie y cabecera coincidentes; `login` conserva la excepción
+  existente. La subida HTTP preservada también exige el token doble.
 - Los casos funcionales y de seguridad conservan las expectativas originales.
 - `resetear` y `sembrar` preparan datos deterministas solo con
   `NODE_ENV=test`.
@@ -89,9 +96,11 @@ Esperado:
    ya no ejecutan operaciones y responden no encontrado.
 5. Carga una imagen válida por `POST /api/admin/subir-archivo` y recupera la
    URL `/uploads/<nombre-generado>` devuelta por el servicio.
-6. Comprueba que las solicitudes de mutación sin CSRF/origen válido se
-   rechazan y que la mutación de prueba `resetear` no existe en el esquema de
-   producción.
+6. Comprueba que GraphQL rechaza solicitudes que no cumplen
+   `csrfPrevention` y mutaciones protegidas sin token doble válido, que las
+   cookies `sid` y `csrf` usan `SameSite=Lax`, que no acepta cuerpos superiores
+   a 1 MB ni batching, y que la subida conserva su token CSRF doble. La
+   mutación de prueba `resetear` no existe en el esquema de producción.
 
 Esperado: GraphQL cubre las funciones migradas; salud, subida y publicación
 de imágenes continúan; no existen rutas REST alternativas.

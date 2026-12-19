@@ -52,7 +52,7 @@ mantienen su intención original.
 | SEG-06 | `tests/seguridad.test.ts:252` — errores no devuelven HTML sin escapar | Errores GraphQL normalizados; respuesta segura | `tests/seguridad.test.ts` |
 | SEG-07 | `tests/seguridad.test.ts:263` — error de login no devuelve HTML sin escapar | `Mutation.login`; mensaje seguro | `tests/seguridad.test.ts` |
 | SEG-08 | `tests/seguridad.test.ts:273` — cliente no inserta datos con `innerHTML` | Seguridad del frontend estático conservada | `tests/seguridad.test.ts` |
-| SEG-09 | `tests/seguridad.test.ts:306` — token CSRF y rechazo sin token | Mutaciones GraphQL; cookie, cabecera y origen | `tests/seguridad.test.ts` |
+| SEG-09 | `tests/seguridad.test.ts:306` — protección CSRF de la creación de pedidos | `Mutation.crearPedido`; Apollo `csrfPrevention` y token doble: cookie `csrf` y `X-CSRF-Token` coincidentes requeridos; sin token se rechaza | `tests/seguridad.test.ts` y `tests/integracion/seguridad-graphql.test.ts`; se comprueba `SameSite=Lax` en `sid` y `csrf`; `login` conserva su excepción al token doble y la subida preservada también lo exige |
 | SEG-10 | `tests/seguridad.test.ts:357` — cantidades negativas rechazadas | `Mutation.crearPedido`; `BAD_USER_INPUT` | `tests/seguridad.test.ts` |
 | SEG-11 | `tests/seguridad.test.ts:384` — cantidades no numéricas rechazadas | `Mutation.crearPedido`; `BAD_USER_INPUT` | `tests/seguridad.test.ts` |
 | SEG-12 | `tests/seguridad.test.ts:405` — límites de reseña | `Mutation.crearResena`; validación Zod | `tests/seguridad.test.ts` |

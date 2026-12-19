@@ -50,7 +50,7 @@ SDL y los tests pueden enviar solicitudes con sesión y cookies.
 - [ ] T007 Crear una prueba HTTP inicial del contrato `POST /graphql`, el formato JSON y el rechazo de métodos no admitidos en `tests/integracion/graphql.test.ts`.
 - [ ] T008 Implementar la inicialización de Apollo Server 4 sobre Express y su ciclo de inicio antes de `listen` en `src/app.ts`, `src/server.ts` y `src/graphql/schema.graphql`, usando un campo raíz temporal que se retirará al agregar la primera operación pública.
 - [ ] T009 Crear pruebas del helper de solicitudes GraphQL, persistencia de cookies y transporte de errores en `tests/helpers.test.ts`.
-- [ ] T010 Implementar el helper compartido de Supertest para consultas, mutaciones, cookies y cabecera CSRF en `tests/helpers.ts`.
+- [ ] T010 Implementar el helper de Supertest para consultas, mutaciones, cookies, cabecera de preflight de Apollo y token doble en mutaciones GraphQL protegidas y la subida HTTP preservada en `tests/helpers.ts`.
 - [ ] T011 Crear pruebas del contexto de petición, identidad de sesión y aislamiento de loaders entre solicitudes en `tests/resolutores/contexto.test.ts`.
 - [ ] T012 Implementar el contexto tipado por petición y los DataLoaders sin caché compartida entre sesiones en `src/graphql/contexto.ts` y `src/graphql/loaders.ts`.
 - [ ] T013 Crear una prueba que regenere tipos y falle ante `any` en fuentes o artefactos generados en `tests/codegen.test.ts`.
@@ -83,12 +83,12 @@ resultados con la suite funcional migrada y E2E.
 ### Implementation for User Story 1
 
 - [ ] T023 [US1] Sustituir el campo raíz temporal por las operaciones GraphQL del catálogo y conectar consultas/filtros con los servicios existentes en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts` y `src/graphql/resolvers/producto.ts`; respetar `data-model.md` para `Producto.id`, `Producto.nombre`, `Producto.tipo`, `Producto.variedad`, `Producto.tamaño`, `Producto.gramos`, `Producto.precio base`, `Producto.precio por gramo`, `Producto.descripcion` y `Producto.activo`.
-- [ ] T024 [US1] Implementar `crearPedido` en el resolver raíz de `Mutation` y campos anidados en el resolver `Pedido`, con validación Zod y delegación a `src/services/pedidos.service.ts`; respetar `data-model.md` para `Pedido.mesa`, `Pedido.cliente`, `Pedido.items`, `Pedido.estado`, `Pedido.total`, `PedidoItem.id`, `PedidoItem.pedido_id`, `PedidoItem.cantidad`, `PedidoItem.producto_id`, `PedidoItem.precio unitario` y `PedidoItem.subtotal` en `src/graphql/schema.graphql`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/pedido.ts`.
+- [ ] T024 [US1] Implementar `crearPedido` en el resolver raíz de `Mutation` y los campos anidados de `PedidoConItems`/`PedidoItem`, con validación Zod y delegación a `src/services/pedidos.service.ts`; respetar `data-model.md` para `Pedido.mesa`, `Pedido.cliente`, `Pedido.estado`, `Pedido.total`, `PedidoConItems.items`, `ItemPedido.productoId`, `ItemPedido.cantidad`, `PedidoItem.id`, `PedidoItem.pedido_id`, `PedidoItem.cantidad`, `PedidoItem.producto_id`, `PedidoItem.precio unitario` y `PedidoItem.subtotal` en `src/tipos.ts`, `src/services/pedidos.service.ts`, `src/graphql/schema.graphql`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/pedido.ts`.
 - [ ] T025 [US1] Implementar `crearResena` en el resolver raíz de `Mutation`, `resenas` en `Query` y campos anidados en el resolver `Resena`, con Zod y delegación a `src/services/comentarios.service.ts`; respetar `data-model.md` para `Reseña.id`, `Reseña.autor`, `Reseña.texto`, `Reseña.calificación` y `Reseña.fecha de creación` en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/resena.ts`.
 - [ ] T026 [US1] Regenerar los tipos de resolvers desde el SDL de producción tras completar las operaciones públicas en `codegen.ts` y `src/graphql/tipos-generados.ts`.
 - [ ] T027 [US1] Migrar las consultas de catálogo, variedad y detalle a GraphQL manteniendo filtros y mensajes actuales en `src/public/js/app.js`.
-- [ ] T028 [US1] Migrar el carrito persistido y el envío de pedidos al contrato GraphQL sin recalcular reglas de negocio en el navegador en `src/public/js/app.js`.
-- [ ] T029 [US1] Migrar consulta y creación pública de reseñas a GraphQL preservando sus validaciones y mensajes funcionales en `src/public/js/app.js`.
+- [ ] T028 [US1] Migrar el carrito persistido y el envío de pedidos al contrato GraphQL sin recalcular reglas de negocio en el navegador, adjuntando `X-CSRF-Token` desde la cookie `csrf` a la mutación `crearPedido` en `src/public/js/app.js`.
+- [ ] T029 [US1] Migrar consulta y creación pública de reseñas a GraphQL preservando sus validaciones y mensajes funcionales, adjuntando `X-CSRF-Token` desde la cookie `csrf` a `crearResena` en `src/public/js/app.js`.
 - [ ] T030 [US1] Ejecutar y corregir la suite funcional y E2E de la historia, verificando los resultados definidos en `tests/productos.test.ts`, `tests/pedidos.test.ts`, `tests/integracion/` y `e2e/sitio-publico.spec.ts`.
 
 ---
@@ -111,8 +111,8 @@ probar acceso permitido/denegado con sesiones y roles distintos.
 
 ### Implementation for User Story 2
 
-- [ ] T034 [US2] Implementar `login` y `logout` en el resolver raíz de `Mutation`, `yo` en `Query` y campos anidados en el resolver `Usuario`, reutilizando la sesión existente y sin devolver secretos; respetar `data-model.md` para `Usuario.id`, `Usuario.username`, `Usuario.password`, `Usuario.rol`, `Usuario.nombre`, `Sesion.sid`, `Sesion.usuario`, `Sesion.expiración por inactividad`, `Sesion.expiración absoluta` y `Sesion.token CSRF` en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/usuario.ts`.
-- [ ] T035 [US2] Integrar el flujo de autenticación GraphQL en el panel, conservando el estado y los mensajes actuales de sesión en `src/public/js/admin.js`.
+- [ ] T034 [US2] Implementar `login` y `logout` en el resolver raíz de `Mutation`, `yo` en `Query` y campos anidados en el resolver `Usuario`, reutilizando la sesión existente y sin devolver secretos; mantener `login` exento del token doble como en el flujo actual, exigirlo para `logout` y respetar `data-model.md` para `Usuario.id`, `Usuario.username`, `Usuario.password`, `Usuario.rol`, `Usuario.nombre`, `Sesion.sid`, `Sesion.usuario`, `Sesion.expiración por inactividad`, `Sesion.expiración absoluta` y `Sesion.token CSRF` en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/usuario.ts`.
+- [ ] T035 [US2] Integrar el flujo de autenticación GraphQL en el panel, conservando el estado y los mensajes actuales de sesión; mantener `login` sin token doble y adjuntar `X-CSRF-Token` desde la cookie `csrf` a `logout` en `src/public/js/admin.js`.
 - [ ] T036 [US2] Regenerar y validar tipos de los resolvers de autenticación desde SDL en `src/graphql/tipos-generados.ts` y ejecutar `npm run codegen` y `npm run typecheck`.
 - [ ] T037 [US2] Ejecutar los tests de autenticación y el escenario E2E de forma aislada y resolver regresiones sin alterar `middleware/sesion.ts` en `tests/auth.test.ts`, `tests/integracion/autenticacion.test.ts` y `e2e/panel-administracion.spec.ts`.
 
@@ -131,22 +131,23 @@ aislamiento de `resetear`/`sembrar` respecto de producción.
 
 > Adaptar o escribir pruebas y confirmar el fallo antes de modificar la seguridad o las rutas.
 
-- [ ] T038 [P] [US4] Adaptar pruebas CSRF, origen, sesión y cabeceras a mutaciones GraphQL conservando expectativas de seguridad en `tests/seguridad.test.ts`.
+- [ ] T038 [P] [US4] Adaptar las pruebas de CSRF, origen, autorización y cookies `sid`/`csrf` GraphQL para exigir doble envío en mutaciones protegidas y `SameSite=Lax`; conservar y verificar el token doble en la ruta HTTP de subida de imágenes en `tests/seguridad.test.ts`.
 - [ ] T039 [P] [US4] Añadir pruebas de rechazo por profundidad, alias y costo, y de normalización de errores sin secretos en `tests/integracion/seguridad-graphql.test.ts`.
-- [ ] T040 [P] [US4] Migrar los escenarios de límite de intentos y fuerza bruta al contrato GraphQL conservando aislamiento y aserciones en `tests/seguridad-login.test.ts` y `tests/seguridad-fuerza-bruta.test.ts`.
+- [ ] T040 [P] [US4] Migrar los escenarios de límite de intentos y fuerza bruta al contrato GraphQL conservando login sin token doble, errores genéricos, límites e aislamiento, y adaptando aserciones al formato de error GraphQL sin reducirlas en `tests/seguridad-login.test.ts` y `tests/seguridad-fuerza-bruta.test.ts`.
 - [ ] T041 [P] [US4] Añadir pruebas de regresión para `GET /api/salud`, carga de imágenes, validaciones y publicación estática en `tests/integracion/excepciones-http.test.ts`.
 - [ ] T042 [P] [US4] Añadir pruebas de disponibilidad de `resetear`/`sembrar` solo en test y de datos deterministas en `tests/integracion/preparacion.test.ts`.
 - [ ] T043 [US4] Añadir pruebas de que diagnóstico y errores no revelan credenciales, secretos ni trazas internas en `tests/seguridad.test.ts`.
+- [ ] T044 [US4] Añadir pruebas de integración para `csrfPrevention` de Apollo (JSON y cabecera de preflight aceptados; contenido no permitido rechazado), rechazo de mutación protegida sin token, con cookie/cabecera distintos o con token distinto al de la sesión, aceptación con los tres valores coincidentes, cookies `sid` y `csrf` con `SameSite=Lax`, rechazo de cuerpo JSON mayor a 1 MB y de batching en `tests/integracion/seguridad-graphql.test.ts`.
 
 ### Implementation for User Story 4
 
-- [ ] T044 [US4] Migrar la entrega y rotación del token CSRF al flujo de documentos estáticos y validar token/origen en mutaciones GraphQL, retirando el endpoint CSRF REST después de adaptar clientes en `src/app.ts` y `src/graphql/seguridad.ts`; respetar `data-model.md` para `Sesion.token CSRF` y `Sesion.sid`.
-- [ ] T045 [US4] Implementar límites de profundidad 8, máximo 10 alias, costo máximo 1000 y `formatError` seguro sin truncar resultados de negocio en `src/graphql/seguridad.ts`.
-- [ ] T046 [US4] Conectar `Mutation.login` con el rate limiter existente y conservar respuestas genéricas de autenticación en `src/app.ts` y `src/graphql/resolvers/mutacion.ts`.
-- [ ] T047 [US4] Separar la carga de imágenes en la ruta HTTP preservada, manteniendo autorización, validación, límites y almacenamiento existentes en `src/routes/subida-imagenes.routes.ts` y `src/app.ts`.
-- [ ] T048 [US4] Implementar `resetear` y `sembrar` como resolvers registrados solo con `NODE_ENV=test`, usando la preparación de datos existente en `src/graphql/esquema-pruebas.graphql`, `src/graphql/resolvers/mutacion.ts` y `tests/helpers.ts`.
-- [ ] T049 [US4] Exponer por GraphQL únicamente los datos de diagnóstico ya aprobados, con autorización de administrador y sin secretos, en `src/graphql/schema.graphql` y `src/graphql/resolvers/consulta.ts`.
-- [ ] T050 [US4] Ejecutar las suites funcionales y de seguridad en serie, regenerar tipos y corregir fallos de CSRF, rate limit, recursos preservados o datos de prueba en `tests/seguridad.test.ts`, `tests/seguridad-login.test.ts`, `tests/seguridad-fuerza-bruta.test.ts` y `tests/integracion/`.
+- [ ] T045 [US4] Habilitar `csrfPrevention` de Apollo y el token doble para las mutaciones GraphQL protegidas, conservar la excepción actual de `login`, configurar `SameSite=Lax` en las cookies `sid` y `csrf`, limitar a 1 MB el cuerpo JSON y deshabilitar batching; entregar el token al servir el sitio y rotarlo al iniciar sesión, conservándolo también para la ruta de subida, y retirar `GET /api/csrf-token` en `src/server.ts`, `src/app.ts` y `src/graphql/seguridad.ts`.
+- [ ] T046 [US4] Implementar límites de profundidad 8, máximo 10 alias, costo máximo 1000 y `formatError` seguro sin truncar resultados de negocio en `src/graphql/seguridad.ts`.
+- [ ] T047 [US4] Conectar `Mutation.login` con el rate limiter existente y conservar respuestas genéricas de autenticación en `src/app.ts` y `src/graphql/resolvers/mutacion.ts`.
+- [ ] T048 [US4] Separar la carga de imágenes en la ruta HTTP preservada, manteniendo autorización, validación, límites y almacenamiento existentes en `src/routes/subida-imagenes.routes.ts` y `src/app.ts`.
+- [ ] T049 [US4] Implementar `resetear` y `sembrar` como resolvers registrados solo con `NODE_ENV=test`, usando la preparación de datos existente en `src/graphql/esquema-pruebas.graphql`, `src/graphql/resolvers/mutacion.ts` y `tests/helpers.ts`.
+- [ ] T050 [US4] Exponer por GraphQL únicamente los datos de diagnóstico ya aprobados, con autorización de administrador y sin secretos, en `src/graphql/schema.graphql` y `src/graphql/resolvers/consulta.ts`.
+- [ ] T051 [US4] Ejecutar las suites funcionales y de seguridad en serie, regenerar tipos y corregir fallos de CSRF, rate limit, recursos preservados o datos de prueba en `tests/seguridad.test.ts`, `tests/seguridad-login.test.ts`, `tests/seguridad-fuerza-bruta.test.ts` y `tests/integracion/`.
 
 ---
 
@@ -163,22 +164,23 @@ comparar todos los reportes con los servicios vigentes.
 
 > Escribir/adaptar y ejecutar primero las pruebas de cada capacidad administrativa.
 
-- [ ] T051 [P] [US3] Adaptar las pruebas de pedidos para consultar listas/detalles y cambiar estados por GraphQL, conservando casos de no encontrado y permisos en `tests/pedidos.test.ts` y `tests/integracion/pedidos-admin.test.ts`.
-- [ ] T052 [P] [US3] Añadir pruebas GraphQL de alta, edición y baja lógica de productos con permisos y conflictos en `tests/productos.test.ts` y `tests/integracion/productos-admin.test.ts`.
-- [ ] T053 [P] [US3] Adaptar las pruebas de usuarios, cambio de rol/contraseña y prueba de conexión al contrato GraphQL en `tests/auth.test.ts` y `tests/integracion/usuarios-admin.test.ts`.
-- [ ] T054 [P] [US3] Adaptar las pruebas de todos los reportes y comprobar que los campos existentes devuelven los datos de las cuatro tarjetas del resumen en `tests/reportes.test.ts` y `tests/integracion/reportes.test.ts`.
-- [ ] T055 [P] [US3] Añadir pruebas de eliminación de reseñas para administrador, anónimo y otros roles en `tests/integracion/resenas.test.ts`.
-- [ ] T056 [P] [US3] Completar los escenarios E2E del panel para pedidos, productos, usuarios y reportes; comprobar las cuatro tarjetas de resumen (facturación total, pedidos registrados, producto más vendido y unidades por tipo) en `e2e/panel-administracion.spec.ts`.
+- [ ] T052 [P] [US3] Adaptar las pruebas de pedidos para consultar listas/detalles y cambiar estados por GraphQL, conservando casos de no encontrado y permisos en `tests/pedidos.test.ts` y `tests/integracion/pedidos-admin.test.ts`.
+- [ ] T053 [P] [US3] Añadir pruebas GraphQL de alta, edición y baja lógica de productos con permisos y conflictos en `tests/productos.test.ts` y `tests/integracion/productos-admin.test.ts`.
+- [ ] T054 [P] [US3] Adaptar las pruebas de usuarios, cambio de rol/contraseña y prueba de conexión al contrato GraphQL en `tests/auth.test.ts` y `tests/integracion/usuarios-admin.test.ts`.
+- [ ] T055 [P] [US3] Adaptar las pruebas de todos los reportes y comprobar que los campos existentes devuelven los datos de las cuatro tarjetas del resumen en `tests/reportes.test.ts` y `tests/integracion/reportes.test.ts`.
+- [ ] T056 [P] [US3] Añadir pruebas de eliminación de reseñas para administrador, anónimo y otros roles en `tests/integracion/resenas.test.ts`.
+- [ ] T057 [P] [US3] Completar los escenarios E2E del panel para pedidos, productos, usuarios y reportes; comprobar las cuatro tarjetas de resumen (facturación total, pedidos registrados, producto más vendido y unidades por tipo) en `e2e/panel-administracion.spec.ts`.
+- [ ] T058 [P] [US3] Añadir una prueba de integración que cuente las consultas SQL al cargar pedidos con sus items para un pedido y para varios; demostrar que el conteo se mantiene constante y no crece por pedido o item en `tests/integracion/consultas-sql.test.ts`.
 
 ### Implementation for User Story 3
 
-- [ ] T057 [US3] Implementar `pedidos` y `pedido` en `Query`, `cambiarEstadoPedido` en `Mutation` y campos anidados en el resolver `Pedido`, delegando en `src/services/pedidos.service.ts`; respetar `data-model.md` para `Pedido.id`, `Pedido.mesa`, `Pedido.estado`, `Pedido.fecha de creación`, `PedidoItem.cantidad` y `PedidoItem.producto_id` en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/pedido.ts`.
-- [ ] T058 [US3] Implementar `crearProducto`, `actualizarProducto` y `eliminarProducto` en `Mutation`, y campos anidados en el resolver `Producto`, delegando en servicios existentes; respetar `data-model.md` para `Producto.id`, `Producto.nombre`, `Producto.tipo`, `Producto.variedad`, `Producto.tamaño`, `Producto.gramos`, `Producto.precio base`, `Producto.precio por gramo`, `Producto.descripcion` y `Producto.activo` en `src/graphql/schema.graphql`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/producto.ts`.
-- [ ] T059 [US3] Implementar `usuarios` en `Query`, las mutaciones de actualización/contraseña/conexión en `Mutation` y campos anidados en el resolver `Usuario`, con permisos de administrador y respuestas sin credenciales; respetar `data-model.md` para `Usuario.id`, `Usuario.username`, `Usuario.password`, `Usuario.rol`, `Usuario.nombre` y `Usuario.fecha de creación` en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/usuario.ts`.
-- [ ] T060 [US3] Implementar los campos raíz de reportes en `Query` y los campos anidados en el resolver `Reporte`, delegando en `src/services/reportes.service.ts` y conservando filtros y agregaciones vigentes en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts` y `src/graphql/resolvers/reporte.ts`.
-- [ ] T061 [US3] Implementar `eliminarResena` en `Mutation` y campos anidados en el resolver `Resena`, exclusivamente para administradores y con respuestas `FORBIDDEN` para otros usuarios en `src/graphql/schema.graphql`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/resena.ts`.
-- [ ] T062 [US3] Migrar las acciones administrativas restantes del panel a GraphQL; cargar el resumen con una sola operación que seleccione `reporteFacturacion`, `reporteMasVendido` y `reporteCantidadVendida`, y conservar sus cuatro tarjetas, formularios, permisos y mensajes en `src/public/js/admin.js`.
-- [ ] T063 [US3] Regenerar tipos y ejecutar las suites de pedidos, catálogo, usuarios, reportes y E2E del panel; corregir diferencias sin alterar `services/` ni debilitar expectativas en `src/graphql/tipos-generados.ts`, `tests/` y `e2e/panel-administracion.spec.ts`.
+- [ ] T059 [US3] Implementar `pedidos` y `pedido` en `Query`, `cambiarEstadoPedido` en `Mutation` y campos anidados en el resolver `Pedido`, delegando en `src/services/pedidos.service.ts`; respetar `data-model.md` para `Pedido.id`, `Pedido.mesa`, `Pedido.estado`, `Pedido.fecha de creación`, `PedidoItem.cantidad` y `PedidoItem.producto_id` en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/pedido.ts`.
+- [ ] T060 [US3] Implementar `crearProducto`, `actualizarProducto` y `eliminarProducto` en `Mutation`, y campos anidados en el resolver `Producto`, delegando en servicios existentes; respetar `data-model.md` para `Producto.id`, `Producto.nombre`, `Producto.tipo`, `Producto.variedad`, `Producto.tamaño`, `Producto.gramos`, `Producto.precio base`, `Producto.precio por gramo`, `Producto.descripcion` y `Producto.activo` en `src/graphql/schema.graphql`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/producto.ts`.
+- [ ] T061 [US3] Implementar `usuarios` en `Query`, las mutaciones de actualización/contraseña/conexión en `Mutation` y campos anidados en el resolver `Usuario`, con permisos de administrador y respuestas sin credenciales; respetar `data-model.md` para `Usuario.id`, `Usuario.username`, `Usuario.password`, `Usuario.rol`, `Usuario.nombre` y `Usuario.fecha de creación` en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/usuario.ts`.
+- [ ] T062 [US3] Implementar los campos raíz de reportes en `Query` y los campos anidados en el resolver `Reporte`, delegando en `src/services/reportes.service.ts` y conservando filtros y agregaciones vigentes en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts` y `src/graphql/resolvers/reporte.ts`.
+- [ ] T063 [US3] Implementar `eliminarResena` en `Mutation` y campos anidados en el resolver `Resena`, exclusivamente para administradores y con respuestas `FORBIDDEN` para otros usuarios en `src/graphql/schema.graphql`, `src/graphql/resolvers/mutacion.ts` y `src/graphql/resolvers/resena.ts`.
+- [ ] T064 [US3] Migrar las acciones administrativas restantes del panel a GraphQL; adjuntar `X-CSRF-Token` desde la cookie `csrf` a cada mutación protegida, cargar el resumen con una sola operación que seleccione `reporteFacturacion`, `reporteMasVendido` y `reporteCantidadVendida`, y conservar sus cuatro tarjetas, formularios, permisos y mensajes en `src/public/js/admin.js`.
+- [ ] T065 [US3] Regenerar tipos y ejecutar las suites de pedidos, catálogo, usuarios, reportes y E2E del panel; corregir diferencias sin alterar `services/` ni debilitar expectativas en `src/graphql/tipos-generados.ts`, `tests/` y `e2e/panel-administracion.spec.ts`.
 
 ---
 
@@ -187,13 +189,13 @@ comparar todos los reportes con los servicios vigentes.
 **Purpose**: Retirar las rutas REST de negocio únicamente después de migrar sus
 consumidores, cerrar la validación integral y actualizar los documentos.
 
-- [ ] T064 Crear pruebas de que las rutas REST de negocio y `GET /api/csrf-token` ya no ejecutan operaciones, y que salud/carga/uploads continúan disponibles en `tests/integracion/rutas-retiradas.test.ts`.
-- [ ] T065 Eliminar los mounts REST de negocio y conservar solo salud, carga de imágenes y publicación de uploads en `src/app.ts` y `src/routes/`.
-- [ ] T066 Retirar o actualizar helpers y verificaciones estáticas que solo dependan de rutas/clientes REST, conservando la intención de seguridad en `tests/helpers.ts` y `scripts/check-security.ts`.
-- [ ] T067 Verificar `npm run codegen`, `npm run typecheck`, `npm test` y `npm run test:seguridad`, con los tests de integración serializados, sin `any` y con el esquema test-only aislado en `package.json`, `codegen.ts`, `vitest.config.ts` y `src/graphql/`.
-- [ ] T068 Verificar los escenarios Playwright y el arranque documentado de Docker Compose sin modificar su configuración en `playwright.config.ts`, `e2e/` y `docker-compose.yml`.
-- [ ] T069 Actualizar los contratos y la guía de validación con los comandos y excepciones finales en `specs/002-migracion-graphql/contracts/contrato-graphql.md` y `specs/002-migracion-graphql/quickstart.md`.
-- [ ] T070 Auditar antes de cerrar que cada ciclo TDD enlaza en el PR el caso de la matriz, la evidencia de fallo previo y el resultado verde posterior; registrar cualquier caso sin evidencia y resolverlo.
+- [ ] T066 Crear pruebas de que las rutas REST de negocio y `GET /api/csrf-token` ya no ejecutan operaciones, y que salud/carga/uploads continúan disponibles en `tests/integracion/rutas-retiradas.test.ts`.
+- [ ] T067 Eliminar los mounts REST de negocio y conservar solo salud, carga de imágenes y publicación de uploads en `src/app.ts` y `src/routes/`.
+- [ ] T068 Retirar o actualizar helpers y verificaciones estáticas que solo dependan de rutas/clientes REST, conservando la intención de seguridad en `tests/helpers.ts` y `scripts/check-security.ts`.
+- [ ] T069 Verificar `npm run codegen`, `npm run typecheck`, `npm test` y `npm run test:seguridad`, con los tests de integración serializados, sin `any` y con el esquema test-only aislado en `package.json`, `codegen.ts`, `vitest.config.ts` y `src/graphql/`.
+- [ ] T070 Verificar los escenarios Playwright y el arranque documentado de Docker Compose sin modificar su configuración en `playwright.config.ts`, `e2e/` y `docker-compose.yml`.
+- [ ] T071 Actualizar los contratos y la guía de validación con los comandos y excepciones finales en `specs/002-migracion-graphql/contracts/contrato-graphql.md` y `specs/002-migracion-graphql/quickstart.md`.
+- [ ] T072 Auditar antes de cerrar que cada ciclo TDD enlaza en el PR el caso de la matriz, la evidencia de fallo previo y el resultado verde posterior; registrar cualquier caso sin evidencia y resolverlo.
 
 ---
 

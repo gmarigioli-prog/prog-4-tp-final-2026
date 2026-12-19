@@ -37,7 +37,11 @@ de integración; Supertest 7.1.4 para HTTP; Playwright Test 1.58.2 para E2E.
 Los archivos de pruebas funcionales y de seguridad existentes se conservan,
 adaptando el transporte y los imports del runner. Los tests de integración
 comparten PostgreSQL y se ejecutan sin paralelismo entre archivos para
-preservar determinismo y aislamiento del rate limiter de login.
+preservar determinismo y aislamiento del rate limiter de login. Las pruebas
+de integración verifican las cookies `sid` y `csrf` con `SameSite=Lax`,
+`csrfPrevention` de Apollo, el token doble en mutaciones protegidas (con la
+excepción actual de `login`), el límite de cuerpo de 1 MB y el rechazo de
+batching; una prueba cuenta consultas SQL para detectar crecimiento N+1.
 
 **Target Platform**: Servidor Node.js/Express en Docker Compose sobre
 PostgreSQL 16; desarrollo local en Windows y Linux.
@@ -54,8 +58,14 @@ resolvers y artefactos generados. Apollo Server 4 con su exportación `express4`
 y `expressMiddleware`. SDL única fuente de verdad. Resolvers delgados y
 delegación a `services/`. Profundidad máxima inicial 8, no más de 10 alias y
 costo de consulta máximo 1000, sujetos a pruebas de seguridad y sin truncar
-resultados de negocio. La base, `services/`, `middleware/sesion.ts`, cookie de
-sesión, `docker-compose.yml`, salud y carga de imágenes se conservan.
+resultados de negocio. Apollo `csrfPrevention` está habilitado y complementa
+el token CSRF doble requerido en mutaciones GraphQL protegidas, excepto
+`login`, que conserva la excepción actual. Las cookies `sid` y `csrf` usan
+`SameSite=Lax`; el cuerpo JSON se limita a 1 MB y se deshabilitan las
+solicitudes batch. La subida HTTP preservada también conserva el token doble.
+La base, `services/`,
+`middleware/sesion.ts`, cookie de sesión, `docker-compose.yml`, salud y carga
+de imágenes se conservan.
 
 **Scale/Scope**: Catálogo inicial de 20 productos; usuarios, pedidos,
 comentarios y reportes de una cafetería. Se migran las consultas y mutaciones
@@ -118,7 +128,7 @@ Decisiones consolidadas en [research.md](research.md):
 | Reglas de negocio fuera de resolvers | PASS | El mapa de operaciones enlaza cada resolver con el servicio existente. |
 | SDL como única fuente de verdad | PASS | SDL de producción y extensión de tests son las entradas de Codegen; no se mantienen tipos manuales duplicados. |
 | Tipado estricto sin `any` | PASS | La generación normaliza comodines del plugin y codegen/typecheck verifican el artefacto final. |
-| Seguridad, sesión y CSRF | PASS | Contrato incluye identidad contextual, token y requisitos por mutación; seguridad GraphQL incluye límites y errores normalizados. |
+| Seguridad, sesión y CSRF | PASS | Contrato incluye identidad contextual, Apollo CSRF prevention, token doble para mutaciones excepto `login`, cookies `SameSite=Lax`, límites y errores normalizados. |
 | Tests y TDD | PASS | Tests existentes adaptados, ejecución serial sobre DB compartida y pruebas E2E aisladas. |
 | Excepciones HTTP y Compose | PASS | Se preservan salud, carga y uploads; `docker-compose.yml` queda fuera del cambio. |
 

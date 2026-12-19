@@ -79,21 +79,31 @@
 
 ### Seguridad de GraphQL y CSRF
 
-- **Decisión**: Validar el token CSRF en las mutaciones de GraphQL y la ruta
-  conservada de carga de imágenes. Emitir el token legible por el frontend al
-  servir el documento estático y renovarlo tras crear sesión; exigir token en
-  cabecera que coincida con la cookie y validar el origen. Retirar
-  `GET /api/csrf-token`. Aplicar profundidad máxima 8, hasta 10 alias y costo
-  de consulta máximo 1000; no truncar las colecciones devueltas por servicios.
-- **Rationale**: La migración elimina las rutas REST auxiliares pero debe
-  mantener CSRF y la cookie de sesión. El frontend debe adquirir el token por
-  el propio flujo estático, sin crear una excepción REST adicional.
-  Los límites reducen abuso de alias, anidamiento y consultas costosas; el
-  presupuesto no cambia el contenido de listas ya existente.
-- **Alternativas consideradas**: Mantener el endpoint REST de token (viola la
-  excepción de rutas acordada), confiar solo en SameSite (no reemplaza el
-  control CSRF explícito), limitar resultados de listas (cambia el
-  comportamiento).
+- **Decisión**: Habilitar `csrfPrevention` de Apollo y requerir además el token
+  doble en las mutaciones GraphQL protegidas, excepto `login`, que conserva la
+  excepción actual para no romper sus pruebas de autenticación y fuerza bruta.
+  Las cookies `sid` y `csrf` usan `SameSite=Lax`; la carga de imágenes también
+  conserva el token doble. El token se entrega al servir el sitio y se rota al
+  iniciar sesión. Retirar `GET /api/csrf-token`, limitar el cuerpo JSON a 1 MB
+  y deshabilitar batching. Aplicar profundidad máxima 8, hasta 10 alias y
+  costo de consulta máximo 1000; no truncar las colecciones devueltas por
+  servicios.
+- **Rationale**: Apollo `csrfPrevention` protege el transporte y el token doble
+  conserva el control que prueban los tests actuales para las operaciones
+  mutables: cookie y cabecera coincidentes, además de coincidir con el token
+  almacenado en la sesión cuando esta existe. `login` mantiene su excepción
+  existente y sigue protegido por Apollo, `SameSite=Lax` y el rate limiter; no
+  se debilitan los tests de credenciales genéricas ni de fuerza bruta. La
+  cookie de sesión mantiene sus banderas actuales y el endpoint REST auxiliar
+  no se conserva.
+  Los límites de tamaño y batching acotan el transporte; los límites de
+  profundidad, alias y costo reducen consultas abusivas sin truncar listas.
+- **Alternativas consideradas**: Confiar solo en Apollo y retirar el token
+  doble de las mutaciones (no preserva la expectativa de `seguridad.test.ts`),
+  exigir el token doble a `login` (rompe los tests actuales de autenticación y
+  fuerza bruta), mantener el endpoint REST del token (viola la excepción de
+  rutas acordada), confiar solo en `SameSite` para la subida preservada o
+  limitar resultados de listas (cambia el comportamiento).
 
 ### Contrato del dominio
 

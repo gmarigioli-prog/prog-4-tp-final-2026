@@ -23,11 +23,11 @@ actuales.
 ### Usuario
 
 - **Identidad**: `id` autogenerado; `username` único.
-- **Campos**: username, contraseña almacenada según el comportamiento de
-  seguridad existente, rol (`admin`, `barista`, `mozo`, `cliente`), nombre
-  opcional y fecha de creación.
+- **Campos**: `username`, `password` (hash de contraseña), rol (`admin`,
+  `barista`, `mozo`, `cliente`), nombre opcional y fecha de creación.
 - **Reglas**: ningún resolver devuelve contraseñas; las operaciones
-  administrativas exigen rol administrador; el login devuelve una
+  administrativas exigen rol administrador; `usuarios.service.ts` verifica
+  contraseñas con bcrypt y persiste el hash; el login devuelve una
   representación sin secretos.
 - **Ciclo de vida**: alta inicial o de administración, actualización de campos,
   cambio de rol restringido y cambio de contraseña.
@@ -36,10 +36,16 @@ actuales.
 
 - **Identidad**: identificador aleatorio `sid` guardado en la cookie existente;
   los datos viven en el almacenamiento en memoria existente.
-- **Campos**: usuario de sesión (id, username, rol, nombre), creación,
+- **Campos**: `usuario` (id, username, rol, nombre), creación,
   expiración por inactividad, expiración absoluta y token CSRF.
 - **Reglas**: se consulta desde cada petición GraphQL; no se incluye
   identificador de sesión ni secreto CSRF en el objeto `Usuario` público.
+  Apollo `csrfPrevention` complementa la protección de doble envío:
+  `csrfToken` se exige en mutaciones GraphQL protegidas y en la ruta HTTP
+  preservada de subida de imágenes. El token de la cookie `csrf`, la cabecera
+  `X-CSRF-Token` y, cuando existe, `Sesion.csrfToken` deben coincidir.
+  `login` conserva la excepción actual al token doble. Las cookies `sid` y
+  `csrf` usan `SameSite=Lax`.
 - **Ciclo de vida**: login crea y rota sesión; actividad renueva la expiración
   de inactividad; logout invalida servidor y cookie.
 
@@ -108,6 +114,15 @@ actuales.
   segundo modelo persistente.
 
 ## Relaciones
+
+### Tipos de aplicación para pedidos
+
+- `Pedido` representa la fila persistida y no tiene un campo `items`.
+- `PedidoConItems` extiende `Pedido` y agrega `items: PedidoItem[]` para las
+  respuestas que incluyen el detalle del pedido.
+- `ItemPedido` es la entrada del servicio de creación: `productoId` y
+  `cantidad`. No es la entidad persistida `PedidoItem`, que incluye
+  `pedido_id`, `producto_id`, `precio_unitario` y los datos del item guardado.
 
 ```text
 Usuario ──< Sesión (en memoria; sesión contiene identidad de Usuario)

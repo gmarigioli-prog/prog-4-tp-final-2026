@@ -19,6 +19,11 @@
 - Q: ¿Cuántas tarjetas debe conservar el resumen del panel y qué información muestra cada una? → A: Cuatro: facturación total, pedidos registrados, producto más vendido y unidades vendidas por tipo.
 - Q: ¿Dónde debe quedar registrada la evidencia de que cada prueba de migración falló antes de implementar y pasó después? → A: En un registro TDD enlazado al PR.
 
+### Session 2026-12-19
+
+- Q: ¿Qué protección CSRF se aplica a GraphQL y qué controles de transporte deben probarse? → A: Habilitar `csrfPrevention` de Apollo y conservar el token doble para las mutaciones GraphQL protegidas, con excepción de `login` como en el flujo actual. La cookie `sid` y la cookie `csrf` usan `SameSite=Lax`; la subida preservada también mantiene el token doble. Las pruebas de integración cubren tokens ausentes/incorrectos/válidos, cookies, CSRF prevention, cuerpo máximo de 1 MB y rechazo de batching; una prueba de N+1 cuenta consultas SQL.
+- Q: ¿Qué tipos describen los pedidos y las contraseñas existentes? → A: `Pedido` no contiene `items`; `PedidoConItems` agrega `items: PedidoItem[]`, mientras `ItemPedido` es la entrada del servicio. `Usuario.password` existe en el modelo y su autenticación y almacenamiento se implementan en `usuarios.service.ts`.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Usar el sitio público (Priority: P1)
@@ -124,9 +129,11 @@ proyecto con el procedimiento Docker Compose documentado.
 
 **Acceptance Scenarios**:
 
-1. **Given** una mutación sin protección CSRF válida, **When** se envía, **Then**
-   se rechaza; con token válido y permisos suficientes, conserva el resultado
-   permitido.
+1. **Given** una mutación GraphQL protegida sin token doble válido, **When** se
+   envía, **Then** se rechaza; con cookie y cabecera coincidentes, origen
+   permitido y permisos suficientes, conserva el resultado permitido.
+   `login` mantiene la excepción actual al token doble y conserva
+   `csrfPrevention` de Apollo y el límite de intentos.
 2. **Given** un administrador con una imagen válida, **When** la carga por la
    ruta existente, **Then** se conserva la respuesta y la imagen queda
    disponible en la ruta de publicación existente.
@@ -168,7 +175,7 @@ matriz caso por caso de las pruebas actuales se mantiene en
 | `POST /api/admin/cambiar-contrasena` | `Mutation.cambiarContrasena` | `src/public/js/admin.js` | Sesión y rol `admin`; CSRF | `tests/seguridad.test.ts` |
 | `POST /api/admin/probar-conexion` | `Mutation.probarConexion` | `src/public/js/admin.js` | Sesión y rol `admin`; CSRF | `tests/seguridad.test.ts` |
 | `GET /api/_diagnostico` | `Query.diagnostico` | `src/public/js/admin.js` | Sesión y rol `admin` | `tests/seguridad.test.ts` |
-| `GET /api/csrf-token` | Se retira; token emitido al servir el sitio y rotado al iniciar sesión | `src/public/js/app.js`, `src/public/js/admin.js`, `tests/helpers.ts` | Público | `tests/seguridad.test.ts` y pruebas de mutación |
+| `GET /api/csrf-token` | Se retira; el token doble requerido por mutaciones GraphQL protegidas y por la subida HTTP preservada se entrega al servir el sitio y se rota al iniciar sesión | `src/public/js/app.js`, `src/public/js/admin.js`, `tests/helpers.ts` | Público | `tests/seguridad.test.ts` y pruebas de integración/subida |
 | `GET /api/salud` | Se conserva sin cambio | Compose/operación; sin consumidor JS identificado | Público | `tests/reportes.test.ts` |
 | `POST /api/admin/subir-archivo` | Se conserva sin cambio | `src/public/js/admin.js` | Sesión y rol `admin`; CSRF | `tests/seguridad.test.ts` |
 | `GET /uploads/*` | Se conserva como publicación estática | `src/public/js/app.js`, `src/public/js/admin.js` | Público | `tests/seguridad.test.ts`; agregar prueba de publicación |
@@ -178,8 +185,8 @@ matriz caso por caso de las pruebas actuales se mantiene en
 - Consultar el catálogo con filtros vacíos, combinados o sin coincidencias.
 - Solicitar un producto o pedido inexistente y recibir el error funcional
   equivalente sin filtrar detalles internos.
-- Enviar entradas inválidas, cantidades no permitidas o una mutación sin token
-  CSRF.
+- Enviar entradas inválidas, cantidades no permitidas o una mutación GraphQL
+  protegida sin cookie CSRF, con cabecera ausente o con token no coincidente.
 - Usar una sesión expirada, inexistente o con un rol insuficiente.
 - Intentar acceder a una función REST retirada: no debe ejecutarse como una
   operación REST alternativa.
@@ -189,6 +196,11 @@ matriz caso por caso de las pruebas actuales se mantiene en
   operaciones de restablecimiento y siembra no deben estar disponibles.
 - Intentar eliminar una reseña sin sesión o con un rol distinto de
   administrador: la operación se rechaza y la reseña permanece.
+- Enviar a GraphQL una petición de navegador que no cumpla los requisitos de
+  `csrfPrevention`, un cuerpo JSON superior a 1 MB o una solicitud batch: se
+  rechaza en la capa HTTP.
+- Cargar pedidos con sus items para distintas cantidades de pedidos: el número
+  de consultas SQL no debe crecer por cada pedido o item.
 
 ## Requirements *(mandatory)*
 
@@ -218,11 +230,11 @@ matriz caso por caso de las pruebas actuales se mantiene en
   el middleware y la cookie de sesión, la configuración de Docker Compose y la
   ruta de salud DEBEN conservarse. La migración no debe introducir cambios de
   persistencia ni volver a implementar reglas de negocio en la interfaz.
-- **FR-007**: La autenticación, autorización, manejo de sesión, protección
-  CSRF, límites de intentos, validación de entradas y respuestas de seguridad
-  DEBEN mantener las garantías actuales. El mecanismo para obtener el token
-  CSRF DEBE migrar sin conservar un endpoint REST adicional. Las operaciones
-  protegidas deben seguir rechazando sesiones o roles no autorizados.
+- **FR-007**: La autenticación, autorización, manejo de sesión, límites de
+  intentos, validación de entradas y respuestas de seguridad DEBEN mantener
+  las garantías actuales. La protección CSRF de GraphQL y de la ruta HTTP
+  preservada se especifica en FR-014. Las operaciones protegidas deben seguir
+  rechazando sesiones o roles no autorizados.
 - **FR-008**: Las pruebas funcionales y de seguridad existentes DEBEN adaptarse
   al nuevo contrato cuando sea necesario, pero no eliminarse ni debilitarse.
   Deben conservar las verificaciones y cobertura anteriores; las pruebas
@@ -249,6 +261,21 @@ matriz caso por caso de las pruebas actuales se mantiene en
 - **FR-013**: Solo los usuarios con rol de administrador DEBEN poder eliminar
   reseñas; los usuarios anónimos y los usuarios con otros roles DEBEN recibir
   una respuesta de acceso denegado sin que se elimine la reseña.
+- **FR-014**: Apollo Server DEBE tener habilitado `csrfPrevention` para
+  GraphQL. Los clientes de navegador DEBEN enviar `Content-Type:
+  application/json` o una cabecera propia que fuerce preflight. Toda mutación
+  GraphQL protegida, excepto `login` como en el flujo actual, DEBE exigir un
+  token aleatorio en la cookie legible `csrf` y en `X-CSRF-Token`; ambos
+  valores DEBEN coincidir y, si existe sesión, también con el token CSRF
+  almacenado en ella. Se mantiene la validación de origen según las reglas
+  existentes. Las cookies `sid` y `csrf` DEBEN conservar `SameSite=Lax`. La
+  ruta preservada de subida de
+  imágenes DEBE conservar su protección CSRF actual. El token se entrega al
+  servir el sitio y se rota al iniciar sesión; no se conserva
+  `GET /api/csrf-token`.
+- **FR-015**: El cuerpo JSON de GraphQL DEBE limitarse a 1 MB y el batching
+  HTTP GraphQL DEBE permanecer deshabilitado. Las pruebas de integración
+  DEBEN verificar ambos límites.
 
 ### Key Entities
 
@@ -287,6 +314,10 @@ matriz caso por caso de las pruebas actuales se mantiene en
 - **SC-007**: Ninguna prueba o petición en producción puede acceder a las
   operaciones de restablecimiento o siembra reservadas para el entorno de
   pruebas.
+- **SC-008**: Una prueba de integración DEBE contar las consultas SQL para la
+  misma selección GraphQL de pedidos e items con un pedido y con varios
+  pedidos, y verificar que el número de consultas se mantiene constante, sin
+  una consulta adicional por pedido o item.
 
 ## Assumptions
 
