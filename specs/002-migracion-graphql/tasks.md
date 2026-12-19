@@ -1,0 +1,273 @@
+# Tasks: Migración de la API y el frontend a GraphQL
+
+**Input**: Documentos de diseño en `specs/002-migracion-graphql/`
+
+**Prerequisites**: `plan.md`, `spec.md`, `research.md`, `data-model.md`,
+`contracts/contrato-graphql.md` y `quickstart.md`.
+
+**Tests**: Obligatorios por TDD según `spec.md` FR-009 y la constitución. En cada
+flujo, adaptar o escribir primero las pruebas, ejecutarlas y confirmar el fallo
+esperado antes de cambiar la implementación.
+
+**Organization**: Las tareas se agrupan por historia para conservar incrementos
+verificables; las historias P1 preceden a la historia P2.
+
+## Formato
+
+`- [ ] T### [P?] [US#?] Descripción con rutas de archivos`
+
+- `[P]` indica tareas independientes que pueden prepararse en paralelo.
+- `[US#]` relaciona las tareas de una fase con su historia de usuario.
+- Las tareas de configuración, base y pulido no llevan etiqueta de historia.
+- Las pruebas de integración que comparten PostgreSQL y el limitador de login
+  se ejecutan serialmente, como se define en `plan.md`.
+
+## Phase 1: Setup
+
+**Purpose**: Incorporar las herramientas y scripts fijados por el plan sin
+cambiar aún las operaciones de negocio.
+
+- [ ] T001 Fijar las versiones de Apollo Server, GraphQL, DataLoader, Zod, Codegen, Vitest, Vite, Supertest y Playwright en `package.json` y actualizar `package-lock.json`.
+- [ ] T002 Configurar Vitest para TypeScript y los scripts unitarios, de integración y seguridad en `vitest.config.ts` y `package.json`, conservando ejecución serial para las suites con estado compartido.
+- [ ] T003 Configurar la generación reproducible de tipos y el script de normalización sin `any` en `codegen.ts`, `scripts/normalizar-tipos-codegen.ts` y `package.json`.
+- [ ] T004 Configurar Playwright, el puerto E2E configurable y el script de ejecución en `playwright.config.ts` y `package.json`.
+
+---
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose**: Montar el transporte GraphQL, el contexto tipado y las herramientas
+de prueba compartidas antes de implementar operaciones de negocio.
+
+**Checkpoint**: El servidor responde en GraphQL, TypeScript genera tipos desde
+SDL y los tests pueden enviar solicitudes con sesión y cookies.
+
+- [ ] T005 Crear una prueba HTTP inicial del contrato `POST /graphql`, el formato JSON y el rechazo de métodos no admitidos en `tests/integracion/graphql.test.ts`.
+- [ ] T006 Implementar la inicialización de Apollo Server 4 sobre Express y su ciclo de inicio antes de `listen` en `src/app.ts`, `src/server.ts` y `src/graphql/schema.graphql`, usando un campo raíz temporal que se retirará al agregar la primera operación pública.
+- [ ] T007 Crear pruebas del helper de solicitudes GraphQL, persistencia de cookies y transporte de errores en `tests/helpers.test.ts`.
+- [ ] T008 Implementar el helper compartido de Supertest para consultas, mutaciones, cookies y cabecera CSRF en `tests/helpers.ts`.
+- [ ] T009 Crear pruebas del contexto de petición, identidad de sesión y aislamiento de loaders entre solicitudes en `tests/resolutores/contexto.test.ts`.
+- [ ] T010 Implementar el contexto tipado por petición y los DataLoaders sin caché compartida entre sesiones en `src/graphql/contexto.ts` y `src/graphql/loaders.ts`.
+- [ ] T011 Crear una prueba que regenere tipos y falle ante `any` en fuentes o artefactos generados en `tests/codegen.test.ts`.
+- [ ] T012 Generar los módulos tipados desde SDL y ajustar su salida para cumplir `strict: true` y ausencia de `any` en `src/graphql/tipos-generados.ts`, `src/graphql/tipos-pruebas-generados.ts` y `scripts/normalizar-tipos-codegen.ts`.
+- [ ] T013 Crear pruebas de que el esquema de producción rechaza `resetear` y `sembrar`, y de que el esquema de test las expone solo con `NODE_ENV=test` en `tests/integracion/esquema-pruebas.test.ts`.
+- [ ] T014 Añadir la extensión SDL de test y cargarla de forma condicional sin incorporarla al esquema de producción en `src/graphql/esquema-pruebas.graphql` y `src/app.ts`.
+
+---
+
+## Phase 3: User Story 1 - Usar el sitio público (Priority: P1) — MVP
+
+**Goal**: Migrar catálogo, carrito/pedidos y reseñas públicas sin cambiar los
+resultados ni validaciones de negocio existentes.
+
+**Independent Test**: Desde el sitio público consultar y filtrar el catálogo,
+crear un pedido con total calculado y consultar/crear reseñas; comprobar los
+resultados con la suite funcional migrada y E2E.
+
+### Tests for User Story 1
+
+> Escribir/adaptar y ejecutar estas pruebas antes de implementar las operaciones.
+
+- [ ] T015 [P] [US1] Adaptar los escenarios de catálogo existentes al transporte GraphQL y añadir cobertura de filtros vacíos, combinados y sin coincidencias en `tests/productos.test.ts` y `tests/integracion/catalogo.test.ts`.
+- [ ] T016 [P] [US1] Añadir pruebas de resolver para selección de producto, precio de dominio y producto inexistente en `tests/resolutores/producto.test.ts`.
+- [ ] T017 [P] [US1] Adaptar los escenarios funcionales de creación de pedidos al contrato GraphQL y cubrir cantidades inválidas y total calculado en `tests/pedidos.test.ts` y `tests/integracion/pedidos-publicos.test.ts`.
+- [ ] T018 [P] [US1] Añadir pruebas de resolver para creación de pedido, delegación al servicio y errores de validación en `tests/resolutores/pedido.test.ts`.
+- [ ] T019 [P] [US1] Crear pruebas de consulta y creación pública de reseñas, incluyendo entradas inválidas y errores seguros, en `tests/integracion/resenas.test.ts`.
+- [ ] T020 [P] [US1] Crear el escenario E2E de catálogo, filtros, carrito, pedido y reseñas en `e2e/sitio-publico.spec.ts`.
+
+### Implementation for User Story 1
+
+- [ ] T021 [US1] Sustituir el campo raíz temporal por las operaciones GraphQL del catálogo y conectar consultas/filtros con los servicios existentes en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts` y `src/graphql/resolvers/producto.ts`; respetar `data-model.md` para `Producto.id`, `Producto.nombre`, `Producto.tipo`, `Producto.variedad`, `Producto.tamaño`, `Producto.gramos`, `Producto.precio base`, `Producto.precio por gramo`, `Producto.descripcion` y `Producto.activo`.
+- [ ] T022 [US1] Implementar pedido y sus items mediante resolvers delgados y validación Zod, delegando creación y cálculo total en `services/pedidos.service.ts`; respetar `data-model.md` para `Pedido.mesa`, `Pedido.cliente`, `Pedido.items`, `Pedido.estado`, `Pedido.total`, `PedidoItem.pedido_id`, `PedidoItem.cantidad`, `PedidoItem.producto_id`, `PedidoItem.precio unitario` y `PedidoItem.subtotal` en `src/graphql/schema.graphql` y `src/graphql/resolvers/pedido.ts`.
+- [ ] T023 [US1] Implementar consultas y creación de reseñas con Zod y delegación en `services/comentarios.service.ts`; respetar `data-model.md` para `Reseña.autor`, `Reseña.texto`, `Reseña.calificación` y `Reseña.fecha de creación` en `src/graphql/schema.graphql` y `src/graphql/resolvers/resena.ts`.
+- [ ] T024 [US1] Regenerar los tipos de resolvers desde el SDL de producción tras completar las operaciones públicas en `codegen.ts` y `src/graphql/tipos-generados.ts`.
+- [ ] T025 [US1] Migrar las consultas de catálogo, variedad y detalle a GraphQL manteniendo filtros y mensajes actuales en `src/public/js/app.js`.
+- [ ] T026 [US1] Migrar el carrito persistido y el envío de pedidos al contrato GraphQL sin recalcular reglas de negocio en el navegador en `src/public/js/app.js`.
+- [ ] T027 [US1] Migrar consulta y creación pública de reseñas a GraphQL preservando sus validaciones y mensajes funcionales en `src/public/js/app.js`.
+- [ ] T028 [US1] Ejecutar y corregir la suite funcional y E2E de la historia, verificando los resultados definidos en `tests/productos.test.ts`, `tests/pedidos.test.ts`, `tests/integracion/` y `e2e/sitio-publico.spec.ts`.
+
+---
+
+## Phase 4: User Story 2 - Iniciar sesión y usar el panel (Priority: P1)
+
+**Goal**: Migrar autenticación, sesión y consulta de identidad, manteniendo la
+cookie y las respuestas actuales para cada rol.
+
+**Independent Test**: Iniciar/cerrar sesión desde el panel, consultar `yo` y
+probar acceso permitido/denegado con sesiones y roles distintos.
+
+### Tests for User Story 2
+
+> Escribir/adaptar y ejecutar estas pruebas antes de implementar la autenticación GraphQL.
+
+- [ ] T029 [P] [US2] Adaptar los casos existentes de login, logout y sesión actual a GraphQL sin eliminar aserciones funcionales en `tests/auth.test.ts` y `tests/integracion/autenticacion.test.ts`.
+- [ ] T030 [P] [US2] Añadir pruebas unitarias de autorización por rol, usuario anónimo y sesión expirada en `tests/resolutores/usuario.test.ts`.
+- [ ] T031 [P] [US2] Crear el escenario E2E de inicio/cierre de sesión e identidad en el panel en `e2e/panel-administracion.spec.ts`.
+
+### Implementation for User Story 2
+
+- [ ] T032 [US2] Implementar `login`, `logout` y `yo` con la sesión existente y respuestas sin secretos en `src/graphql/schema.graphql` y `src/graphql/resolvers/usuario.ts`; respetar `data-model.md` para `Usuario.id`, `Usuario.username`, `Usuario.password`, `Usuario.rol`, `Usuario.nombre`, `Sesion.sid`, `Sesion.usuario`, `Sesion.expiración por inactividad`, `Sesion.expiración absoluta` y `Sesion.token CSRF`.
+- [ ] T033 [US2] Integrar el flujo de autenticación GraphQL en el panel, conservando el estado y los mensajes actuales de sesión en `src/public/js/admin.js`.
+- [ ] T034 [US2] Regenerar y validar tipos de los resolvers de autenticación desde SDL en `src/graphql/tipos-generados.ts` y ejecutar `npm run codegen` y `npm run typecheck`.
+- [ ] T035 [US2] Ejecutar los tests de autenticación y el escenario E2E de forma aislada y resolver regresiones sin alterar `middleware/sesion.ts` en `tests/auth.test.ts`, `tests/integracion/autenticacion.test.ts` y `e2e/panel-administracion.spec.ts`.
+
+---
+
+## Phase 5: User Story 4 - Mantener seguridad y recursos existentes (Priority: P1)
+
+**Goal**: Preservar CSRF, autorización, límites de consulta, manejo seguro de
+errores, operaciones de test y excepciones HTTP.
+
+**Independent Test**: Ejecutar casos funcionales y de seguridad migrados,
+probar mutaciones con/sin CSRF, salud, carga/publicación de imágenes y
+aislamiento de `resetear`/`sembrar` respecto de producción.
+
+### Tests for User Story 4
+
+> Adaptar o escribir pruebas y confirmar el fallo antes de modificar la seguridad o las rutas.
+
+- [ ] T036 [P] [US4] Adaptar pruebas CSRF, origen, sesión y cabeceras a mutaciones GraphQL conservando expectativas de seguridad en `tests/seguridad.test.ts`.
+- [ ] T037 [P] [US4] Añadir pruebas de rechazo por profundidad, alias y costo, y de normalización de errores sin secretos en `tests/integracion/seguridad-graphql.test.ts`.
+- [ ] T038 [P] [US4] Migrar los escenarios de límite de intentos y fuerza bruta al contrato GraphQL conservando aislamiento y aserciones en `tests/seguridad-login.test.ts` y `tests/seguridad-fuerza-bruta.test.ts`.
+- [ ] T039 [P] [US4] Añadir pruebas de regresión para `GET /api/salud`, carga de imágenes, validaciones y publicación estática en `tests/integracion/excepciones-http.test.ts`.
+- [ ] T040 [P] [US4] Añadir pruebas de disponibilidad de `resetear`/`sembrar` solo en test y de datos deterministas en `tests/integracion/preparacion.test.ts`.
+- [ ] T041 [P] [US4] Añadir pruebas de que diagnóstico y errores no revelan credenciales, secretos ni trazas internas en `tests/seguridad.test.ts`.
+
+### Implementation for User Story 4
+
+- [ ] T042 [US4] Migrar la entrega y rotación del token CSRF al flujo de documentos estáticos y validar token/origen en mutaciones GraphQL, retirando el endpoint CSRF REST después de adaptar clientes en `src/app.ts` y `src/graphql/seguridad.ts`; respetar `data-model.md` para `Sesion.token CSRF` y `Sesion.sid`.
+- [ ] T043 [US4] Implementar límites de profundidad 8, máximo 10 alias, costo máximo 1000 y `formatError` seguro sin truncar resultados de negocio en `src/graphql/seguridad.ts`.
+- [ ] T044 [US4] Conectar las operaciones GraphQL con el rate limiter existente y conservar respuestas genéricas de autenticación en `src/app.ts` y `src/graphql/resolvers/usuario.ts`.
+- [ ] T045 [US4] Separar la carga de imágenes en la ruta HTTP preservada, manteniendo autorización, validación, límites y almacenamiento existentes en `src/routes/subida-imagenes.routes.ts` y `src/app.ts`.
+- [ ] T046 [US4] Implementar `resetear` y `sembrar` como resolvers registrados solo con `NODE_ENV=test`, usando la preparación de datos existente en `src/graphql/esquema-pruebas.graphql`, `src/graphql/resolvers/mutacion.ts` y `tests/helpers.ts`.
+- [ ] T047 [US4] Exponer por GraphQL únicamente los datos de diagnóstico ya aprobados, con autorización de administrador y sin secretos, en `src/graphql/schema.graphql` y `src/graphql/resolvers/consulta.ts`.
+- [ ] T048 [US4] Ejecutar las suites funcionales y de seguridad en serie, regenerar tipos y corregir fallos de CSRF, rate limit, recursos preservados o datos de prueba en `tests/seguridad.test.ts`, `tests/seguridad-login.test.ts`, `tests/seguridad-fuerza-bruta.test.ts` y `tests/integracion/`.
+
+---
+
+## Phase 6: User Story 3 - Administrar pedidos, catálogo y reportes (Priority: P2)
+
+**Goal**: Migrar las capacidades administrativas restantes: pedidos, productos,
+usuarios, reseñas y reportes, respetando los permisos existentes.
+
+**Independent Test**: Con sesiones de roles apropiados consultar/actualizar
+pedidos, administrar catálogo y usuarios, eliminar reseñas como administrador y
+comparar todos los reportes con los servicios vigentes.
+
+### Tests for User Story 3
+
+> Escribir/adaptar y ejecutar primero las pruebas de cada capacidad administrativa.
+
+- [ ] T049 [P] [US3] Adaptar las pruebas de pedidos para consultar listas/detalles y cambiar estados por GraphQL, conservando casos de no encontrado y permisos en `tests/pedidos.test.ts` y `tests/integracion/pedidos-admin.test.ts`.
+- [ ] T050 [P] [US3] Añadir pruebas GraphQL de alta, edición y baja lógica de productos con permisos y conflictos en `tests/productos.test.ts` y `tests/integracion/productos-admin.test.ts`.
+- [ ] T051 [P] [US3] Adaptar las pruebas de usuarios, cambio de rol/contraseña y prueba de conexión al contrato GraphQL en `tests/auth.test.ts` y `tests/integracion/usuarios-admin.test.ts`.
+- [ ] T052 [P] [US3] Adaptar las pruebas de todos los reportes y comparar el significado de sus resultados con la conducta actual en `tests/reportes.test.ts` y `tests/integracion/reportes.test.ts`.
+- [ ] T053 [P] [US3] Añadir pruebas de eliminación de reseñas para administrador, anónimo y otros roles en `tests/integracion/resenas.test.ts`.
+- [ ] T054 [P] [US3] Completar los escenarios E2E del panel para pedidos, productos, usuarios y reportes en `e2e/panel-administracion.spec.ts`.
+
+### Implementation for User Story 3
+
+- [ ] T055 [US3] Implementar consultas/listados de pedidos y cambio de estado delegando en `services/pedidos.service.ts`; respetar `data-model.md` para `Pedido.id`, `Pedido.mesa`, `Pedido.estado`, `Pedido.fecha de creación`, `PedidoItem.cantidad` y `PedidoItem.producto_id` en `src/graphql/schema.graphql` y `src/graphql/resolvers/pedido.ts`.
+- [ ] T056 [US3] Implementar CRUD administrativo de productos y baja lógica mediante servicios existentes; respetar `data-model.md` para `Producto.id`, `Producto.nombre`, `Producto.tipo`, `Producto.variedad`, `Producto.tamaño`, `Producto.gramos`, `Producto.precio base`, `Producto.precio por gramo`, `Producto.descripcion` y `Producto.activo` en `src/graphql/schema.graphql` y `src/graphql/resolvers/producto.ts`.
+- [ ] T057 [US3] Implementar consultas/actualizaciones de usuarios, cambio de contraseña y prueba de conexión con permisos de administrador y respuestas sin credenciales; respetar `data-model.md` para `Usuario.id`, `Usuario.username`, `Usuario.password`, `Usuario.rol`, `Usuario.nombre` y `Usuario.fecha de creación` en `src/graphql/schema.graphql` y `src/graphql/resolvers/usuario.ts`.
+- [ ] T058 [US3] Implementar todos los reportes del contrato delegando en `services/reportes.service.ts` y conservando filtros y agregaciones vigentes en `src/graphql/schema.graphql` y `src/graphql/resolvers/reporte.ts`.
+- [ ] T059 [US3] Implementar la eliminación de reseñas exclusivamente para administradores y respuestas `FORBIDDEN` para otros usuarios en `src/graphql/schema.graphql` y `src/graphql/resolvers/resena.ts`.
+- [ ] T060 [US3] Migrar las acciones administrativas restantes del panel a las operaciones GraphQL, conservando formularios, permisos y mensajes funcionales en `src/public/js/admin.js`.
+- [ ] T061 [US3] Regenerar tipos y ejecutar las suites de pedidos, catálogo, usuarios, reportes y E2E del panel; corregir diferencias sin alterar `services/` ni debilitar expectativas en `src/graphql/tipos-generados.ts`, `tests/` y `e2e/panel-administracion.spec.ts`.
+
+---
+
+## Phase 7: Polish & Cross-Cutting Concerns
+
+**Purpose**: Retirar las rutas REST de negocio únicamente después de migrar sus
+consumidores, cerrar la validación integral y actualizar los documentos.
+
+- [ ] T062 Crear pruebas de que las rutas REST de negocio y `GET /api/csrf-token` ya no ejecutan operaciones, y que salud/carga/uploads continúan disponibles en `tests/integracion/rutas-retiradas.test.ts`.
+- [ ] T063 Eliminar los mounts REST de negocio y conservar solo salud, carga de imágenes y publicación de uploads en `src/app.ts` y `src/routes/`.
+- [ ] T064 Retirar o actualizar helpers y verificaciones estáticas que solo dependan de rutas/clientes REST, conservando la intención de seguridad en `tests/helpers.ts` y `scripts/check-security.ts`.
+- [ ] T065 Verificar `npm run codegen`, `npm run typecheck`, `npm test` y `npm run test:seguridad`, con los tests de integración serializados, sin `any` y con el esquema test-only aislado en `package.json`, `codegen.ts`, `vitest.config.ts` y `src/graphql/`.
+- [ ] T066 Verificar los escenarios Playwright y el arranque documentado de Docker Compose sin modificar su configuración en `playwright.config.ts`, `e2e/` y `docker-compose.yml`.
+- [ ] T067 Actualizar los contratos y la guía de validación con los comandos y excepciones finales en `specs/002-migracion-graphql/contracts/contrato-graphql.md` y `specs/002-migracion-graphql/quickstart.md`.
+
+---
+
+## Dependencies & Execution Order
+
+### Dependencias de fases
+
+- **Setup (Phase 1)**: sin dependencias; habilita los runners, Codegen y E2E.
+- **Foundational (Phase 2)**: depende de Setup y bloquea todas las historias.
+- **US1 (Phase 3)**, **US2 (Phase 4)** y **US4 (Phase 5)** dependen de
+  Foundational. Pueden diseñarse en paralelo, pero los cambios compartidos al
+  SDL y `src/app.ts` deben integrarse en secuencia para evitar conflictos.
+- **US3 (Phase 6)** depende de US2 para el flujo autenticado del panel y de
+  US1 para los tipos/servicios públicos compartidos de pedidos, productos y
+  reseñas.
+- **Polish (Phase 7)** depende de las cuatro historias; las rutas REST se
+  eliminan solo después de comprobar que clientes y pruebas ya no las usan.
+
+### Dependencias TDD dentro de las historias
+
+- En cada bloque, ejecutar primero las pruebas de la historia y confirmar el
+  fallo pertinente; implementar después y repetir las pruebas focalizadas.
+- Los cambios de esquema requieren regenerar Codegen antes de typecheck.
+- Los tests de integración que comparten PostgreSQL y el rate limiter se
+  ejecutan uno por uno, aunque sus archivos puedan prepararse en paralelo.
+- La migración de clientes precede al retiro de sus rutas REST.
+
+### Oportunidades de paralelismo
+
+- Setup: configuración Vitest, Codegen y Playwright puede trabajarse en
+  archivos separados; los cambios a `package.json` se integran de forma
+  secuencial.
+- US1: pruebas de catálogo, pedido y reseña están separadas por archivo y
+  pueden prepararse en paralelo; integrar SDL y ejecutar tests de DB en serie.
+- US2/US4: pruebas E2E, tests de seguridad y pruebas de excepciones HTTP usan
+  archivos distintos y pueden redactarse en paralelo; la integración final de
+  `src/app.ts` es secuencial.
+- US3: suites administrativas por pedidos, productos, usuarios, reportes y
+  reseñas pueden prepararse paralelamente; ejecutar contra PostgreSQL en serie.
+- No ejecutar en paralelo dos tareas que editen el mismo `schema.graphql`,
+  `src/app.ts`, `tests/helpers.ts` o `src/public/js/admin.js`.
+
+## Parallel Example: User Story 1
+
+```text
+Preparar en paralelo los archivos de pruebas, antes de implementar:
+T015: catálogo público en tests/productos.test.ts y tests/integracion/catalogo.test.ts
+T017: pedido público en tests/pedidos.test.ts y tests/integracion/pedidos-publicos.test.ts
+T019: reseñas públicas en tests/integracion/resenas.test.ts
+T020: flujo público en e2e/sitio-publico.spec.ts
+
+Después, ejecutar esas suites serialmente contra la base compartida y completar
+T021–T027, regenerando tipos tras cada cambio de SDL.
+```
+
+## Implementation Strategy
+
+### MVP First (User Story 1)
+
+1. Completar Setup y Foundational.
+2. Implementar US1: catálogo, creación de pedidos, reseñas y cliente público.
+3. Ejecutar su Independent Test y las pruebas funcionales migradas.
+4. No retirar rutas REST antes de completar la migración de todos los
+   consumidores en US2, US3 y US4.
+
+### Entrega incremental
+
+1. Setup + Foundational: servidor GraphQL y harness disponibles.
+2. US1: operaciones públicas y sitio público migrados.
+3. US2: autenticación y flujo de sesión del panel migrados.
+4. US4: garantías de seguridad, test fixtures y excepciones HTTP preservadas.
+5. US3: funciones administrativas restantes.
+6. Polish: retirar rutas REST restantes y validar todas las suites y Compose.
+
+## Notes
+
+- Todas las tareas deben completarse con el formato de checkbox, ID secuencial,
+  etiquetas aplicables y rutas de archivo.
+- Cada tarea que implemente campos restringidos cita sus definiciones
+  canónicas en `data-model.md` mediante la entidad y el campo correspondiente.
+- Ninguna prueba existente se elimina o debilita para hacer pasar la migración.
+- `docker-compose.yml`, `services/`, `middleware/sesion.ts` y el esquema
+  persistente no deben cambiar como parte de esta migración.
