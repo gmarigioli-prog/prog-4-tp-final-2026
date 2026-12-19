@@ -1,4 +1,4 @@
-import path from 'path';
+import path from "path";
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -23,28 +23,26 @@ function requiredEnv(name: string): string {
  */
 export default {
   port: Number(process.env.PORT || 3000),
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv: process.env.NODE_ENV || "development",
 
   db: {
-    host: process.env.DB_HOST || 'db',
+    host: process.env.DB_HOST || "db",
     port: Number(process.env.DB_PORT || 5432),
-    database: process.env.DB_NAME || 'origen',
+    database: process.env.DB_NAME || "origen",
     // FALLA: la aplicación se conecta con el superusuario de la base de datos
     // (mínimos privilegios). Existe un usuario `origen_app` con permisos
     // reducidos para usar como corrección.
-    user: requiredEnv('DB_USER'),
-    password: requiredEnv('DB_PASSWORD'),
+    user: requiredEnv("DB_USER"),
+    password: requiredEnv("DB_PASSWORD"),
   },
 
-  // FALLA: secreto fijo y predecible, escrito en el código.
-  // Se necesita para firmar el token anti-CSRF (corrección del CSRF).
-  sessionSecret: 'origen-cafe-2024',
+  sessionSecret: requiredEnv("SESSION_SECRET"),
 
   // FALLA: credenciales por defecto que nunca se cambian.
   credencialesPorDefecto: {
-    username: 'admin',
-    password: 'admin',
+    username: "admin",
+    password: "admin",
   },
 
-  uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '..', 'uploads'),
+  uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, "..", "uploads"),
 };

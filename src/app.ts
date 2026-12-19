@@ -15,7 +15,19 @@ import adminRoutes from "./routes/admin.routes";
 import debugRoutes from "./routes/debug.routes";
 
 const app = express();
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+  }),
+);
 
 /**
  * FALLA — Ajustes de configuración (OWASP A05:2021)

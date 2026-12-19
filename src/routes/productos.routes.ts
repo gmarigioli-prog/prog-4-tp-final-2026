@@ -1,8 +1,10 @@
 import express from "express";
 import * as catalogo from "../services/catalogo.service";
 import type { FiltrosCatalogo } from "../services/catalogo.service";
+import { validarIdRuta } from "../validacion";
 
 const router = express.Router();
+router.param("id", validarIdRuta);
 
 /**
  * GET /api/productos?tipo=&variedad=&q=
