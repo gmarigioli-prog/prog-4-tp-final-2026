@@ -9,7 +9,9 @@
 Reemplazar las operaciones REST de negocio por un contrato GraphQL en
 `POST /graphql` y migrar el sitio, el panel y las pruebas sin perder capacidades
 ni cobertura. Se reutilizan servicios, persistencia, sesión y reglas de negocio;
-se mantienen exclusivamente `GET /api/salud`, la ruta de carga de imágenes y
+el MVP US1 incluye el login público requerido para publicar reseñas; US2 migra
+el uso de esa autenticación desde el panel, además de logout e identidad.
+Se mantienen exclusivamente `GET /api/salud`, la ruta de carga de imágenes y
 la publicación de `/uploads/`. La solución utiliza Apollo Server 4, GraphQL 16,
 SDL como fuente de verdad, TypeScript estricto, tipos de resolvers generados,
 Zod, Vitest/Supertest y Playwright, aplicando TDD a cada cambio.
@@ -39,9 +41,12 @@ adaptando el transporte y los imports del runner. Los tests de integración
 comparten PostgreSQL y se ejecutan sin paralelismo entre archivos para
 preservar determinismo y aislamiento del rate limiter de login. Las pruebas
 de integración verifican las cookies `sid` y `csrf` con `SameSite=Lax`,
-`csrfPrevention` de Apollo, el token doble en mutaciones protegidas (con la
-excepción actual de `login`), el límite de cuerpo de 1 MB y el rechazo de
-batching; una prueba cuenta consultas SQL para detectar crecimiento N+1.
+`csrfPrevention` de Apollo, el token doble en todas las mutaciones excepto
+`login`, el límite de cuerpo de 1 MB y el rechazo de batching. Las pruebas
+unitarias de resolvers cubren Zod/`BAD_USER_INPUT` para cada mutación con
+entradas; una prueba cuenta consultas SQL para detectar crecimiento N+1. Los
+tests de login conservan sus códigos HTTP, mensajes genéricos, umbral de
+fuerza bruta y exención al token CSRF doble.
 
 **Target Platform**: Servidor Node.js/Express en Docker Compose sobre
 PostgreSQL 16; desarrollo local en Windows y Linux.
@@ -59,10 +64,15 @@ y `expressMiddleware`. SDL única fuente de verdad. Resolvers delgados y
 delegación a `services/`. Profundidad máxima inicial 8, no más de 10 alias y
 costo de consulta máximo 1000, sujetos a pruebas de seguridad y sin truncar
 resultados de negocio. Apollo `csrfPrevention` está habilitado y complementa
-el token CSRF doble requerido en mutaciones GraphQL protegidas, excepto
-`login`, que conserva la excepción actual. Las cookies `sid` y `csrf` usan
+el token CSRF doble requerido en todas las mutaciones GraphQL excepto
+`login`, que conserva la excepción actual. Todas las entradas de mutación se
+validan con Zod y sus fallos producen `BAD_USER_INPUT`. Las cookies `sid` y `csrf` usan
 `SameSite=Lax`; el cuerpo JSON se limita a 1 MB y se deshabilitan las
 solicitudes batch. La subida HTTP preservada también conserva el token doble.
+`crearResena` requiere sesión y aplica texto de 3–500 caracteres y puntuación
+entera de 1–5; el sitio público permite iniciar sesión con la mutación
+existente. `crearPedido` requiere mesa y cliente; sus valores siguen las
+restricciones definidas en `data-model.md`.
 La base, `services/`,
 `middleware/sesion.ts`, cookie de sesión, `docker-compose.yml`, salud y carga
 de imágenes se conservan.
@@ -80,8 +90,8 @@ negocio.
 |---|---|---|
 | Conservar comportamiento y reglas de negocio | PASS | La migración solo cambia el transporte; resolvers delegan en `services/`. |
 | GraphQL reemplaza REST salvo excepciones acordadas | PASS | Únicamente salud, carga de imágenes y publicación de uploads quedan fuera de GraphQL. |
-| TDD y conservar cobertura funcional y de seguridad | PASS | Las pruebas existentes se adaptan; no se borran ni debilitan; se corre una prueba roja antes de cada cambio. |
-| Seguridad y autorización equivalente | PASS | Contexto de sesión, CSRF, permisos, límites de consulta, Zod y errores seguros se prueban explícitamente. |
+| TDD y conservar cobertura funcional y de seguridad | PASS | Cada tarea de código/configuración/contrato tiene una prueba previa roja; las pruebas existentes se adaptan sin eliminar aserciones. |
+| Seguridad y autorización equivalente | PASS | Contexto de sesión, CSRF, permisos, límites de consulta, Zod y errores seguros se prueban explícitamente; login conserva las aserciones actuales. |
 | Nombres y artefactos del proyecto en español | PASS | Nuevos módulos de dominio, resolvers y pruebas siguen el español; nombres requeridos por herramientas se mantienen. |
 | Apollo 4, GraphQL 16, TypeScript estricto y Codegen | PASS | Versiones exactas seleccionadas; generación reproducible y verificación automatizada de ausencia de `any`. |
 | Persistencia, Docker Compose, salud y carga | PASS | No se cambia `docker-compose.yml`, esquema de base de datos ni contrato de las excepciones HTTP. |
@@ -128,7 +138,7 @@ Decisiones consolidadas en [research.md](research.md):
 | Reglas de negocio fuera de resolvers | PASS | El mapa de operaciones enlaza cada resolver con el servicio existente. |
 | SDL como única fuente de verdad | PASS | SDL de producción y extensión de tests son las entradas de Codegen; no se mantienen tipos manuales duplicados. |
 | Tipado estricto sin `any` | PASS | La generación normaliza comodines del plugin y codegen/typecheck verifican el artefacto final. |
-| Seguridad, sesión y CSRF | PASS | Contrato incluye identidad contextual, Apollo CSRF prevention, token doble para mutaciones excepto `login`, cookies `SameSite=Lax`, límites y errores normalizados. |
+| Seguridad, sesión y CSRF | PASS | Contrato incluye identidad contextual, Apollo CSRF prevention, token doble para mutaciones excepto `login`, cookies `SameSite=Lax`, Zod, límites y errores normalizados. |
 | Tests y TDD | PASS | Tests existentes adaptados, ejecución serial sobre DB compartida y pruebas E2E aisladas. |
 | Excepciones HTTP y Compose | PASS | Se preservan salud, carga y uploads; `docker-compose.yml` queda fuera del cambio. |
 

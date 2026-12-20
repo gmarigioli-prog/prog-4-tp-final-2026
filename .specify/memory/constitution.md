@@ -144,4 +144,4 @@ enmienda aprobada o una revisión del alcance de la funcionalidad. El
 cumplimiento se verifica durante la planificación y la revisión de código,
 incluidos los resultados de pruebas y los impactos de compatibilidad.
 
-**Version**: 2.0.0 | **Ratified**: TODO(RATIFICATION_DATE): fecha original de adopción desconocida | **Last Amended**: 2026-12-17
+**Version**: 2.0.0 | **Ratified**: 2026-12-20 | **Last Amended**: 2026-12-17

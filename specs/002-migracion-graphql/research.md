@@ -80,7 +80,7 @@
 ### Seguridad de GraphQL y CSRF
 
 - **Decisión**: Habilitar `csrfPrevention` de Apollo y requerir además el token
-  doble en las mutaciones GraphQL protegidas, excepto `login`, que conserva la
+  doble en todas las mutaciones GraphQL, excepto `login`, que conserva la
   excepción actual para no romper sus pruebas de autenticación y fuerza bruta.
   Las cookies `sid` y `csrf` usan `SameSite=Lax`; la carga de imágenes también
   conserva el token doble. El token se entrega al servir el sitio y se rota al
@@ -104,6 +104,24 @@
   fuerza bruta), mantener el endpoint REST del token (viola la excepción de
   rutas acordada), confiar solo en `SameSite` para la subida preservada o
   limitar resultados de listas (cambia el comportamiento).
+
+### Autenticación y validación de reseñas
+
+- **Decisión**: La consulta de reseñas sigue siendo pública, pero
+  `crearResena` requiere sesión activa. Se conservan los campos del formulario
+  actual `autor` (2–40 caracteres), `texto` (mínimo 3, máximo 500) y
+  `calificacion` (entero de 1 a 5); los excesos se rechazan con
+  `BAD_USER_INPUT`. El MVP US1 incluye el login público usando
+  `Mutation.login`; US2 reutiliza esa mutación desde el panel.
+- **Rationale**: La sesión, los campos requeridos y los límites explícitos son
+  decisiones acordadas para la migración. El límite de 500 reemplaza el
+  `maxlength` actual del formulario y se valida también en servidor; no se
+  trunca silenciosamente.
+- **Tests**: Las pruebas unitarias de resolver cubren falta de sesión, campos
+  requeridos y límites; integración/E2E verifica el flujo completo de login
+  público y publicación en US1. Los tests actuales de autenticación y fuerza
+  bruta conservan sus expectativas de mensajes, ausencia de sesión ante
+  inyección y estados de bloqueo.
 
 ### Contrato del dominio
 

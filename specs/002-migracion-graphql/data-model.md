@@ -52,7 +52,8 @@ actuales.
 ### Pedido
 
 - **Identidad**: `id` autogenerado.
-- **Campos**: mesa opcional, cliente opcional, estado, total, fecha de creación.
+- **Campos**: mesa y cliente, ambos obligatorios para componer un pedido;
+  estado, total y fecha de creación.
 - **Relación**: uno a muchos con `PedidoItem`; cada item se relaciona con un
   producto existente.
 - **Ciclo de vida**: se crea como `abierto`; estados observados incluyen
@@ -60,9 +61,12 @@ actuales.
   estados admitidos por servicios/tests y las reglas de autorización vigentes.
 - **Regla de total**: suma del precio calculado del producto multiplicado por
   la cantidad; cálculo y persistencia permanecen en `pedidos.service`.
-- **Validación**: mesa del 1 al 20; cliente de 1 a 50 caracteres con letras,
-  espacios, apóstrofe o guion; 1 a 20 items; cantidad entera entre 1 y 50;
-  producto debe existir. Errores de entrada se exponen como `BAD_USER_INPUT`.
+- **Validación**: mesa obligatoria como texto con valor de 1 a 20; cliente
+  obligatorio de 1 a 50 caracteres con letras, espacios, apóstrofe o guion; no
+  se acepta que falte alguno ni que se envíe como `null`. Además, 1 a 20 items;
+  cantidad entera entre 1 y 50; producto debe existir. Errores de entrada se
+  exponen como `BAD_USER_INPUT`. La obligatoriedad se valida al componer el
+  pedido y no implica modificar el esquema persistente existente.
 
 ### PedidoItem
 
@@ -77,12 +81,13 @@ actuales.
 
 - **Identidad**: `id` autogenerado.
 - **Campos**: autor, texto, calificación y fecha de creación. Las columnas
-  actuales admiten valores nulos.
-- **Ciclo de vida**: creación pública según el flujo existente, consulta
-  pública y eliminación solo por rol `admin`, según aclaración de la
-  especificación.
-- **Validación**: límites definidos por pruebas funcionales/de seguridad y
-  Zod en la mutación; error `BAD_USER_INPUT`.
+  actuales admiten valores nulos; esto no vuelve opcionales los campos
+  requeridos por la mutación.
+- **Ciclo de vida**: consulta pública; la creación requiere sesión activa y
+  conserva el campo `autor` existente; eliminación solo por rol `admin`.
+- **Validación de entrada**: Zod exige `autor` de 2 a 40 caracteres, `texto`
+  de 3 a 500 caracteres y `calificacion` entera entre 1 y 5. Texto superior
+  a 500 se rechaza; no se trunca. Errores de Zod producen `BAD_USER_INPUT`.
 
 ### Reportes
 

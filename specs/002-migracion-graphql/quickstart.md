@@ -41,13 +41,19 @@ Esperado:
   configurada para tests.
 - Supertest verifica `POST /graphql`, cookies `sid` y `csrf` con
   `SameSite=Lax`, `csrfPrevention` de Apollo, token doble para mutaciones
-  protegidas (excepto `login`), límite de cuerpo de 1 MB, rechazo de batching,
-  errores, autorización y las dos excepciones HTTP.
+  excepto `login`, límite de cuerpo de 1 MB, rechazo de batching, errores,
+  autorización y las dos excepciones HTTP.
+- Las pruebas unitarias de mutación verifican esquemas Zod y `BAD_USER_INPUT`;
+  reseñas requieren sesión, texto de 3–500 caracteres y puntuación entera de
+  1–5; pedidos rechazan mesa o cliente ausentes o `null`.
 - Una prueba de integración cuenta consultas SQL al cargar pedidos con sus
   items y detecta consultas N+1.
 - Las mutaciones GraphQL protegidas rechazan token ausente o no coincidente y
   aceptan cookie y cabecera coincidentes; `login` conserva la excepción
   existente. La subida HTTP preservada también exige el token doble.
+- Las pruebas de login mantienen los mensajes genéricos, HTTP 401 ante
+  credenciales inválidas, ausencia de sesión ante inyección SQL y bloqueo de
+  fuerza bruta según los estados HTTP ya aceptados por la suite.
 - Los casos funcionales y de seguridad conservan las expectativas originales.
 - `resetear` y `sembrar` preparan datos deterministas solo con
   `NODE_ENV=test`.
@@ -66,6 +72,10 @@ Esperado:
 - Playwright inicia PostgreSQL y una app Compose con `NODE_ENV=test`.
 - El servidor responde en `GET /api/salud` antes de comenzar los escenarios.
 - El sitio público completa consulta de catálogo, pedido y reseña.
+- Un visitante inicia sesión desde el sitio público para publicar una reseña;
+  sin sesión, la mutación devuelve `UNAUTHENTICATED`.
+- La creación del pedido incluye mesa y cliente; si falta cualquiera de los dos
+  valores, el servidor devuelve `BAD_USER_INPUT` y no crea el pedido.
 - El panel verifica login, rol, pedidos, productos y reportes.
 - El servidor E2E se detiene al terminar; `docker-compose.yml` permanece
   intacto y las mutaciones de test no se exponen en producción.

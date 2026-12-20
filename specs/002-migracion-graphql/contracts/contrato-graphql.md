@@ -37,11 +37,11 @@ No se añade un resolver o una regla de negocio de resumen independiente.
 
 | Campo | Entrada | Acceso | Resultado |
 |---|---|---|---|
-| `login` | username, password | Público; Apollo CSRF prevention; excepción al token doble como en el flujo actual | Usuario público y cookie `sid`; errores de credenciales genéricos. |
+| `login` | username, password | Público; Apollo CSRF prevention; excepción al token doble como en el flujo actual | Usuario público y cookie `sid`; login válido HTTP 200, credenciales inválidas HTTP 401 y mensaje genérico. |
 | `logout` | — | Público; Apollo CSRF prevention y token doble | Invalida la sesión si existe y limpia cookie; devuelve confirmación. |
-| `crearPedido` | mesa, cliente, items (productoId y cantidad) | Público; Apollo CSRF prevention y token doble | Pedido con total calculado por servicio. |
+| `crearPedido` | `mesa` obligatoria (texto con valor de 1 a 20), `cliente` obligatorio (1–50 caracteres con letras, espacios, apóstrofe o guion), `items` (productoId y cantidad) | Público; Apollo CSRF prevention y token doble | Pedido con total calculado por servicio. Mesa o cliente omitidos, `null` o inválidos producen `BAD_USER_INPUT`. |
 | `cambiarEstadoPedido` | id, estado | Público; Apollo CSRF prevention y token doble | Pedido actualizado o error de no encontrado/validación. |
-| `crearResena` | autor, texto, calificación | Público; Apollo CSRF prevention y token doble | Reseña creada. Entradas inválidas producen `BAD_USER_INPUT`. |
+| `crearResena` | autor (2–40), texto (3–500), calificación entera (1–5) | Sesión requerida; Apollo CSRF prevention y token doble | Reseña creada. Sin sesión, `UNAUTHENTICATED`; entradas inválidas producen `BAD_USER_INPUT`. |
 | `eliminarResena` | id | `admin` exclusivamente; Apollo CSRF prevention y token doble | Reseña eliminada; sin sesión/rol, `FORBIDDEN`. |
 | `crearProducto` | campos del producto | `admin`; Apollo CSRF prevention y token doble | Producto creado; duplicado produce error de conflicto controlado. |
 | `actualizarProducto` | id y cambios | `admin`; Apollo CSRF prevention y token doble | Producto actualizado o `null`/error no encontrado coherente con la UI. |
@@ -61,7 +61,8 @@ SDL de test extiende el tipo `Mutation` únicamente bajo `NODE_ENV=test`:
 
 Estas operaciones deben fallar como campos desconocidos en esquema de
 producción. No se mantienen resolvers ni campos de prueba en el SDL de
-producción.
+producción. En el transporte HTTP de test, ambas mutaciones exigen el token
+CSRF doble.
 
 ## Contrato de transporte y seguridad
 
@@ -69,7 +70,8 @@ producción.
   y cuerpo `{ "query": "...", "variables": { ... } }`.
 - Apollo Server se configura con `csrfPrevention` habilitado. Las solicitudes
   de navegador deben usar `Content-Type: application/json` o una cabecera
-  propia que fuerce preflight. Además, toda mutación excepto `login` requiere
+  propia que fuerce preflight. Además, toda mutación de producción y las
+  mutaciones de test `resetear`/`sembrar`, excepto `login`, requieren
   que el token aleatorio de la cookie legible `csrf` coincida con
   `X-CSRF-Token` y, si existe sesión, con el token CSRF almacenado en ella;
   `login` conserva la excepción actual al token doble. Las mutaciones
@@ -78,6 +80,11 @@ producción.
   batch.
 - Se conserva la validación de origen vigente según la operación y el
   middleware REST que la originaba; `login` mantiene su excepción actual.
+- Se conservan las expectativas de los tests actuales de seguridad de
+  autenticación: los errores por credenciales inválidas mantienen HTTP 401 y
+  el mismo mensaje genérico para usuario inexistente y contraseña incorrecta;
+  la fuerza bruta conserva el umbral y los estados de bloqueo admitidos
+  (429/403/423). El envoltorio GraphQL no debe debilitar estas aserciones.
 - La autorización por sesión sigue aplicándose a las operaciones que la
   requieren. La cookie `sid` conserva `HttpOnly`, `SameSite=Lax` y `Secure`
   en producción; la cookie `csrf` usa `SameSite=Lax`. El token se entrega al

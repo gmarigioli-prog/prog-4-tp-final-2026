@@ -16,6 +16,8 @@ mantienen su intención original.
 | PED-03 | `tests/pedidos.test.ts:45` — lista pedidos | `Query.pedidos`; orden y datos existentes | `tests/pedidos.test.ts` |
 | PED-04 | `tests/pedidos.test.ts:52` — pedido con items | `Query.pedido(id)`; relación con items | `tests/pedidos.test.ts` |
 | PED-05 | `tests/pedidos.test.ts:68` — actualizar estado | `Mutation.cambiarEstadoPedido`; estado persiste | `tests/pedidos.test.ts` |
+| PED-06 | Caso nuevo FR-017 — rechazar pedido sin mesa | `Mutation.crearPedido`; `mesa` ausente o `null` produce `BAD_USER_INPUT` y no crea pedido | `tests/resolutores/pedido.test.ts` y `tests/integracion/pedidos-publicos.test.ts` |
+| PED-07 | Caso nuevo FR-017 — rechazar pedido sin cliente | `Mutation.crearPedido`; `cliente` ausente o `null` produce `BAD_USER_INPUT` y no crea pedido | `tests/resolutores/pedido.test.ts` y `tests/integracion/pedidos-publicos.test.ts` |
 | PRO-01 | `tests/productos.test.ts:11` — catálogo completo | `Query.productos`; mismos productos activos | `tests/productos.test.ts` |
 | PRO-02 | `tests/productos.test.ts:18` — tres orígenes y pastelería | `Query.productos`; contenido de catálogo | `tests/productos.test.ts` |
 | PRO-03 | `tests/productos.test.ts:28` — filtro espresso | `Query.productos(filtro)`; tipo | `tests/productos.test.ts` |
@@ -55,7 +57,7 @@ mantienen su intención original.
 | SEG-09 | `tests/seguridad.test.ts:306` — protección CSRF de la creación de pedidos | `Mutation.crearPedido`; Apollo `csrfPrevention` y token doble: cookie `csrf` y `X-CSRF-Token` coincidentes requeridos; sin token se rechaza | `tests/seguridad.test.ts` y `tests/integracion/seguridad-graphql.test.ts`; se comprueba `SameSite=Lax` en `sid` y `csrf`; `login` conserva su excepción al token doble y la subida preservada también lo exige |
 | SEG-10 | `tests/seguridad.test.ts:357` — cantidades negativas rechazadas | `Mutation.crearPedido`; `BAD_USER_INPUT` | `tests/seguridad.test.ts` |
 | SEG-11 | `tests/seguridad.test.ts:384` — cantidades no numéricas rechazadas | `Mutation.crearPedido`; `BAD_USER_INPUT` | `tests/seguridad.test.ts` |
-| SEG-12 | `tests/seguridad.test.ts:405` — límites de reseña | `Mutation.crearResena`; validación Zod | `tests/seguridad.test.ts` |
+| SEG-12 | `tests/seguridad.test.ts:405` — texto de reseña excesivo rechazado | `Mutation.crearResena`; sesión activa y texto sobre 500 rechazado con `BAD_USER_INPUT` | `tests/seguridad.test.ts` y `tests/resolutores/resena.test.ts` |
 | SEG-13 | `tests/seguridad.test.ts:425` — archivos ejecutables/path traversal rechazados | `POST /api/admin/subir-archivo` y `/uploads/` conservados | `tests/seguridad.test.ts` |
 | SEG-14 | `tests/seguridad.test.ts:488` — passwords no se guardan en texto plano | Servicios de usuario/login conservados | `tests/seguridad.test.ts` |
 | SEG-15 | `tests/seguridad.test.ts:505` — banderas de cookie de sesión | `Mutation.login`; cookie `sid` conservada | `tests/seguridad.test.ts` |
@@ -68,8 +70,12 @@ mantienen su intención original.
 | SEG-22 | `tests/seguridad.test.ts:675` — diagnóstico no expone secretos | `Query.diagnostico`; autorización y salida segura | `tests/seguridad.test.ts` |
 | SEG-23 | `tests/seguridad.test.ts:700` — API no devuelve stack traces | Errores GraphQL normalizados | `tests/seguridad.test.ts` |
 | SEG-24 | `tests/seguridad.test.ts:715` — cabeceras de seguridad | Express/Helmet; comportamiento HTTP conservado | `tests/seguridad.test.ts` |
+| PUB-01 | Caso nuevo FR-001 — login desde el flujo público de reseñas | Visitante inicia sesión, vuelve al formulario y publica; credenciales inválidas conservan mensaje genérico | `tests/auth.test.ts`, `tests/resolutores/usuario.test.ts` y `e2e/sitio-publico.spec.ts` |
+| RES-01 | Requisito nuevo C4 — crear reseña sin sesión | `Mutation.crearResena` devuelve `UNAUTHENTICATED`; el sitio público permite autenticarse y reintentar | `tests/resolutores/resena.test.ts`, `tests/integracion/resenas.test.ts` y `e2e/sitio-publico.spec.ts` |
+| RES-02 | Requisito nuevo C4 — campos y límites de reseña | Zod exige autor/texto/puntuación; texto 3–500 y puntuación entera 1–5; exceso se rechaza como `BAD_USER_INPUT` | `tests/resolutores/resena.test.ts` y `tests/integracion/resenas.test.ts` |
 
-**Cobertura contabilizada**: 57 casos existentes. Los nuevos casos necesarios
-para consultas y creación de reseñas, la eliminación admin-only, la ruta de
-variedades, el presupuesto de consultas y las excepciones HTTP se añaden sin
-reemplazar estos casos.
+**Cobertura contabilizada**: 57 casos funcionales y de seguridad existentes,
+que se mantienen todos. `PUB-01`, `PED-06`, `PED-07`, `RES-01` y `RES-02`
+son casos adicionales acordados; las pruebas adicionales de consultas,
+eliminación admin-only, ruta de variedades, presupuesto de consultas y
+excepciones HTTP también se añaden sin reemplazar los casos existentes.

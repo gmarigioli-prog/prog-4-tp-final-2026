@@ -21,51 +21,62 @@
 
 ### Session 2026-12-19
 
-- Q: ¿Qué protección CSRF se aplica a GraphQL y qué controles de transporte deben probarse? → A: Habilitar `csrfPrevention` de Apollo y conservar el token doble para las mutaciones GraphQL protegidas, con excepción de `login` como en el flujo actual. La cookie `sid` y la cookie `csrf` usan `SameSite=Lax`; la subida preservada también mantiene el token doble. Las pruebas de integración cubren tokens ausentes/incorrectos/válidos, cookies, CSRF prevention, cuerpo máximo de 1 MB y rechazo de batching; una prueba de N+1 cuenta consultas SQL.
+- Q: ¿Qué protección CSRF se aplica a GraphQL y qué controles de transporte deben probarse? → A: Habilitar `csrfPrevention` de Apollo y exigir token doble en todas las mutaciones, excepto `login`, que mantiene la exención actual. Las cookies `sid` y `csrf` usan `SameSite=Lax`; la subida preservada también mantiene el token doble. Las pruebas actuales de seguridad deben conservar sus expectativas.
 - Q: ¿Qué tipos describen los pedidos y las contraseñas existentes? → A: `Pedido` no contiene `items`; `PedidoConItems` agrega `items: PedidoItem[]`, mientras `ItemPedido` es la entrada del servicio. `Usuario.password` existe en el modelo y su autenticación y almacenamiento se implementan en `usuarios.service.ts`.
+- Q: ¿Cómo se validan las entradas de las mutaciones? → A: Cada resolver de mutación valida sus entradas con Zod; una entrada inválida produce `BAD_USER_INPUT`. Las pruebas unitarias de resolver cubren esos casos antes de implementar.
+- Q: ¿Qué expectativas de seguridad deben conservarse al migrar los tests a GraphQL? → A: Mantener las aserciones vigentes de login y fuerza bruta: login no exige token doble; los errores de credenciales siguen siendo genéricos, la inyección no crea sesión y los intentos repetidos conservan el bloqueo y los estados HTTP que aceptan los tests actuales. Los demás cambios se limitan al transporte/envoltorio GraphQL, sin reducir cobertura.
+- Q: ¿Qué requisitos tiene la creación de reseñas? → A: Requiere sesión activa y texto y puntuación obligatorios; la puntuación es un entero entre 1 y 5. El texto conserva el mínimo actual de 3 caracteres, admite hasta 500 y se rechaza si supera el límite. Se conserva el campo `autor` y sus restricciones actuales. El sitio público incorpora un flujo de login usando la mutación existente.
+- Q: ¿Cómo se aplica TDD a la lista completa de tareas? → A: Cada cambio de código, configuración o contrato tiene una prueba diseñada primero, ejecutada en rojo antes del cambio y en verde después. Las tareas de configuración incluyen explícitamente su paso de prueba previa; las tareas de documentación usan una verificación de consistencia previa.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Usar el sitio público (Priority: P1)
 
-Como cliente, quiero consultar y filtrar el catálogo, armar un pedido y publicar
-una reseña en el sitio, para seguir usando las funciones actuales sin depender
-de la API REST retirada.
+Como cliente, quiero consultar y filtrar el catálogo, armar un pedido y poder
+iniciar sesión desde el sitio para publicar una reseña, para seguir usando las
+funciones actuales sin depender de la API REST retirada.
 
 **Why this priority**: El catálogo y la realización de pedidos son el flujo
 principal del sitio.
 
-**Independent Test**: Completar desde el sitio una búsqueda de productos,
-agregar productos al carrito, enviar un pedido y consultar o publicar reseñas;
-verificar que los datos y resultados de negocio coincidan con el comportamiento
-vigente.
+**Independent Test**: Como visitante, consultar y filtrar el catálogo, enviar
+un pedido con mesa y cliente, y consultar reseñas. Después intentar publicar
+sin sesión, iniciar sesión desde el sitio, volver al formulario y publicar la
+reseña; verificar el rechazo anónimo y los resultados de negocio vigentes.
 
 **Acceptance Scenarios**:
 
 1. **Given** que el catálogo tiene productos, **When** un cliente lo consulta o
    aplica filtros de tipo, variedad o texto de búsqueda, **Then** ve los mismos
    productos y datos que antes de la migración.
-2. **Given** que el cliente agregó productos al carrito, **When** confirma el
-   pedido, **Then** el pedido se guarda y su total se calcula con las reglas de
-   negocio existentes.
-3. **Given** que hay reseñas existentes, **When** un cliente abre la sección de
-   reseñas, **Then** puede consultarlas y publicar una nueva conservando las
-   respuestas y validaciones actuales.
+2. **Given** que el cliente agregó productos al carrito y proporcionó una mesa
+   y un nombre de cliente válidos, **When** confirma el pedido, **Then** se
+   guarda y su total se calcula con las reglas de negocio existentes.
+3. **Given** que hay reseñas existentes, **When** un visitante abre la sección
+   de reseñas, **Then** puede consultarlas sin iniciar sesión.
+4. **Given** que un cliente tiene una sesión activa, **When** publica una reseña
+   con texto y puntuación válidos, **Then** se crea y aparece en la lista.
+5. **Given** un visitante sin sesión, **When** intenta publicar una reseña,
+   **Then** se rechaza con `UNAUTHENTICATED` y el sitio ofrece iniciar sesión
+   usando el flujo existente; con credenciales válidas puede volver al
+   formulario y completar la publicación.
+6. **Given** que falta la mesa o el nombre del cliente al confirmar un pedido,
+   **When** se envía, **Then** se rechaza con `BAD_USER_INPUT` y no se crea.
 
 ---
 
 ### User Story 2 - Iniciar sesión y usar el panel (Priority: P1)
 
-Como miembro del personal, quiero iniciar y cerrar sesión y operar las
-funciones habilitadas para mi rol, para que el panel conserve su comportamiento
-y sus controles de acceso después de la migración.
+Como usuario o miembro del personal, quiero iniciar sesión desde el panel y
+operar las funciones habilitadas para mi rol, para que la sesión y el acceso a
+las funciones administrativas conserven su comportamiento.
 
 **Why this priority**: El panel y la sesión permiten administrar el servicio
 diario de la cafetería.
 
-**Independent Test**: Probar inicio de sesión, consulta del usuario actual,
-cierre de sesión y acceso a las funciones permitidas y denegadas para distintos
-roles; verificar que la cookie y las reglas de sesión se conserven.
+**Independent Test**: Desde el panel, probar inicio y cierre de sesión,
+consulta del usuario actual y acceso permitido/denegado para distintos roles;
+verificar que la cookie y las reglas de sesión se conserven.
 
 **Acceptance Scenarios**:
 
@@ -77,7 +88,6 @@ roles; verificar que la cookie y las reglas de sesión se conserven.
 3. **Given** un usuario sin el rol requerido o sin sesión, **When** intenta una
    función protegida, **Then** la operación se rechaza sin revelar información
    protegida ni modificar datos.
-
 ---
 
 ### User Story 3 - Administrar pedidos, catálogo y reportes (Priority: P2)
@@ -160,7 +170,7 @@ matriz caso por caso de las pruebas actuales se mantiene en
 | `GET /api/pedidos/:id` | `Query.pedido(id)` | `src/public/js/admin.js` | Público | `tests/pedidos.test.ts` |
 | `PATCH /api/pedidos/:id/estado` | `Mutation.cambiarEstadoPedido` | `src/public/js/admin.js` | Público; CSRF | `tests/pedidos.test.ts` |
 | `GET /api/comentarios` | `Query.resenas` | `src/public/js/app.js` | Público | `tests/seguridad.test.ts`; agregar caso funcional de consulta |
-| `POST /api/comentarios` | `Mutation.crearResena` | `src/public/js/app.js` | Público; CSRF | `tests/seguridad.test.ts`; agregar casos funcionales de reseña |
+| `POST /api/comentarios` | `Mutation.crearResena` | `src/public/js/app.js` | Sesión requerida; CSRF | `tests/seguridad.test.ts`; agregar casos funcionales y de sesión |
 | `DELETE /api/comentarios/:id` | `Mutation.eliminarResena` | Sin consumidor actual identificado en `public/js/` | Actualmente público; GraphQL exige `admin` según FR-013 | `tests/seguridad.test.ts`; agregar pruebas por rol |
 | `GET /api/reportes/facturacion` | `Query.reporteFacturacion` | `src/public/js/admin.js` | Público | `tests/reportes.test.ts` |
 | `GET /api/reportes/cantidad-vendida` | `Query.reporteCantidadVendida` | `src/public/js/admin.js` | Público | `tests/reportes.test.ts` |
@@ -187,6 +197,10 @@ matriz caso por caso de las pruebas actuales se mantiene en
   equivalente sin filtrar detalles internos.
 - Enviar entradas inválidas, cantidades no permitidas o una mutación GraphQL
   protegida sin cookie CSRF, con cabecera ausente o con token no coincidente.
+- Crear una reseña sin sesión, sin texto o puntuación, con puntuación fuera
+  del rango 1–5, o con texto de más de 500 caracteres.
+- Crear un pedido sin `mesa` o `cliente`, enviando esos campos como `null` o
+  con valores fuera de las restricciones del modelo.
 - Usar una sesión expirada, inexistente o con un rol insuficiente.
 - Intentar acceder a una función REST retirada: no debe ejecutarse como una
   operación REST alternativa.
@@ -208,7 +222,9 @@ matriz caso por caso de las pruebas actuales se mantiene en
 
 - **FR-001**: El sitio público DEBE conservar la consulta y filtrado del
   catálogo, consulta de variedades y detalle de productos, carrito persistido,
-  creación de pedidos con total calculado y consulta y creación de reseñas.
+  creación de pedidos con total calculado y consulta pública de reseñas. La
+  creación de reseñas requiere sesión; el sitio DEBE permitir iniciar sesión
+  con el flujo de autenticación existente para completar esa acción.
 - **FR-002**: El panel DEBE conservar inicio y cierre de sesión, consulta de la
   sesión actual, resumen con las tarjetas facturación total, pedidos
   registrados, producto más vendido y unidades vendidas por tipo, y reportes;
@@ -234,7 +250,10 @@ matriz caso por caso de las pruebas actuales se mantiene en
   intentos, validación de entradas y respuestas de seguridad DEBEN mantener
   las garantías actuales. La protección CSRF de GraphQL y de la ruta HTTP
   preservada se especifica en FR-014. Las operaciones protegidas deben seguir
-  rechazando sesiones o roles no autorizados.
+  rechazando sesiones o roles no autorizados. Los tests de seguridad de login
+  y fuerza bruta DEBEN conservar sus aserciones de mensajes genéricos,
+  ausencia de sesión ante inyección, exención CSRF del login y bloqueo de
+  intentos repetidos; solo se adaptan ruta y envoltorio GraphQL.
 - **FR-008**: Las pruebas funcionales y de seguridad existentes DEBEN adaptarse
   al nuevo contrato cuando sea necesario, pero no eliminarse ni debilitarse.
   Deben conservar las verificaciones y cobertura anteriores; las pruebas
@@ -242,11 +261,12 @@ matriz caso por caso de las pruebas actuales se mantiene en
   ruta o cliente REST retirado, preservando la intención de seguridad. Cada
   caso existente DEBE conservarse en la
   [matriz de migración de pruebas](matriz-pruebas-migracion.md).
-- **FR-009**: Cada cambio DEBE seguir TDD: escribir y ejecutar primero una
-  prueba relevante que demuestre el comportamiento esperado, comprobar el
-  fallo pertinente, implementar para hacerla pasar y refactorizar con las
-  pruebas en verde. La evidencia de cada ciclo DEBE quedar en un registro TDD
-  enlazado al PR.
+- **FR-009**: Cada cambio de código, configuración o contrato DEBE seguir TDD:
+  diseñar y ejecutar primero una prueba relevante que demuestre el
+  comportamiento esperado, comprobar el fallo pertinente, implementar para
+  hacerla pasar y refactorizar con las pruebas en verde. La evidencia de cada
+  ciclo DEBE quedar en un registro TDD enlazado al PR. Las tareas de
+  configuración y documentación DEBEN indicar su verificación test-first.
 - **FR-010**: En `NODE_ENV=test`, los procesos de preparación y limpieza DEBEN
   disponer de las operaciones `resetear` y `sembrar` para iniciar pruebas con
   datos deterministas. Esas operaciones NO DEBEN estar disponibles en
@@ -264,18 +284,29 @@ matriz caso por caso de las pruebas actuales se mantiene en
 - **FR-014**: Apollo Server DEBE tener habilitado `csrfPrevention` para
   GraphQL. Los clientes de navegador DEBEN enviar `Content-Type:
   application/json` o una cabecera propia que fuerce preflight. Toda mutación
-  GraphQL protegida, excepto `login` como en el flujo actual, DEBE exigir un
+  GraphQL, excepto `login` como en el flujo actual, DEBE exigir un
   token aleatorio en la cookie legible `csrf` y en `X-CSRF-Token`; ambos
   valores DEBEN coincidir y, si existe sesión, también con el token CSRF
   almacenado en ella. Se mantiene la validación de origen según las reglas
   existentes. Las cookies `sid` y `csrf` DEBEN conservar `SameSite=Lax`. La
-  ruta preservada de subida de
-  imágenes DEBE conservar su protección CSRF actual. El token se entrega al
+  ruta preservada de subida de imágenes DEBE conservar su protección CSRF
+  actual. Las mutaciones `resetear` y `sembrar` también requieren el token
+  cuando se exponen en `NODE_ENV=test`. El token se entrega al
   servir el sitio y se rota al iniciar sesión; no se conserva
   `GET /api/csrf-token`.
+- **FR-016**: `Mutation.crearResena` DEBE requerir una sesión activa. Sus
+  entradas DEBEN validarse con Zod: `autor` obligatorio de 2 a 40 caracteres,
+  `texto` obligatorio de 3 a 500 caracteres y `calificacion` obligatoria con
+  valor entero entre 1 y 5. Un texto superior a 500 caracteres DEBE rechazarse,
+  no truncarse. Los errores de validación DEBEN devolver `BAD_USER_INPUT`.
+  `Query.resenas` sigue siendo pública.
 - **FR-015**: El cuerpo JSON de GraphQL DEBE limitarse a 1 MB y el batching
   HTTP GraphQL DEBE permanecer deshabilitado. Las pruebas de integración
   DEBEN verificar ambos límites.
+- **FR-017**: `Mutation.crearPedido` DEBE requerir `mesa` y `cliente`; la
+  omisión o el envío de `null` para cualquiera de esos campos DEBE rechazarse
+  con `BAD_USER_INPUT`. Los valores presentes DEBEN cumplir las restricciones
+  canónicas de `Pedido.mesa` y `Pedido.cliente` en `data-model.md`.
 
 ### Key Entities
 
@@ -294,21 +325,22 @@ matriz caso por caso de las pruebas actuales se mantiene en
 
 ### Measurable Outcomes
 
-- **SC-001**: El 100 % de los flujos públicos enumerados en FR-001 se completa
-  después de la migración con los mismos resultados de negocio.
+- **SC-001**: El 100 % de los flujos públicos enumerados en FR-001, incluido
+  el inicio de sesión para publicar una reseña, se completa después de la
+  migración con los resultados especificados.
 - **SC-002**: El 100 % de las funciones administrativas enumeradas en FR-002
   sigue disponible para los roles que actualmente tienen permiso.
 - **SC-003**: Cada operación REST de negocio inventariada tiene una operación
   GraphQL equivalente; solo permanecen las dos excepciones enumeradas en
   FR-004.
-- **SC-004**: El 100 % de los 57 casos funcionales y de seguridad inventariados
-  en la [matriz de migración](matriz-pruebas-migracion.md) sigue representado y
-  ejecutable tras adaptar su transporte, sin reducción de expectativas ni
-  cobertura.
-- **SC-005**: Todos los casos TDD de la migración registran una prueba previa
-  al cambio que demuestra el comportamiento objetivo, el fallo esperado antes
-  de implementar y el resultado en verde después, en un registro TDD enlazado
-  al PR.
+- **SC-004**: El 100 % de los 57 casos funcionales y de seguridad existentes
+  sigue representado y ejecutable tras adaptar su transporte, sin reducción
+  de expectativas ni cobertura; las pruebas nuevas del flujo público de
+  FR-001 y de FR-016/FR-017 se agregan a la
+  [matriz de migración](matriz-pruebas-migracion.md).
+- **SC-005**: Cada tarea que cambia código, configuración o contrato registra
+  la prueba diseñada primero, el fallo esperado antes de implementar y el
+  resultado en verde después, en un registro TDD enlazado al PR.
 - **SC-006**: La ruta de salud, la carga y publicación de imágenes y el
   procedimiento Docker Compose documentado siguen operativos.
 - **SC-007**: Ninguna prueba o petición en producción puede acceder a las
@@ -318,6 +350,9 @@ matriz caso por caso de las pruebas actuales se mantiene en
   misma selección GraphQL de pedidos e items con un pedido y con varios
   pedidos, y verificar que el número de consultas se mantiene constante, sin
   una consulta adicional por pedido o item.
+- **SC-009**: Ningún pedido nuevo se crea sin `mesa` y `cliente`; las pruebas
+  verifican el rechazo de cada campo ausente o `null` y la creación con ambos
+  valores válidos.
 
 ## Assumptions
 
