@@ -1,8 +1,9 @@
-import app from './app';
+import app, { iniciarGraphql } from './app';
 import config from './config';
 import { inicializarBase } from './inicializar';
 
 export async function arrancar(): Promise<void> {
+  await iniciarGraphql();
   try {
     await inicializarBase();
     console.log('[origen] datos iniciales verificados en la base de datos');

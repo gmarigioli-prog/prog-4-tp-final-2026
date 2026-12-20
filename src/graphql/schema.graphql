@@ -1,59 +1,91 @@
-enum TipoProducto { EXPRESO FILTRADO PASTELERIA }
-enum EstadoPedido { PENDIENTE EN_PREPARACION LISTO ENTREGADO CANCELADO }
-enum Rol { ADMIN BARISTA MOZO CLIENTE }
-type Variedad { nombre: String! descripcion: String! }
-type Producto {
-id: ID!
-tipo: TipoProducto!
-nombre: String!
-tamanio: String
-gramosCafe: Int
-variedad: Variedad
-precio: Int! # resultado de calcularPrecio(), en pesos
-}
-type ItemPedido { producto: Producto! cantidad: Int! subtotal: Int! }
-type Mesa {
-id: ID!
-numero: Int!
-pedidos(estado: EstadoPedido): [Pedido!]!
-}
-type Pedido {
-id: ID!
-mesa: Mesa # null = para retirar en la barra
-estado: EstadoPedido!
-items: [ItemPedido!]!
-total: Int!
-creadoEn: String! # ISO 8601
-}
-type Resena { id: ID! autor: String! texto: String! puntaje: Int!
-creadaEn: String! }
-type Usuario { id: ID! usuario: String! rol: Rol! }
-type ReporteOrigen { origen: String! unidades: Int! facturado: Int! }
-input FiltroProductos { tipo: TipoProducto origen: String texto: String
-precioMax: Int }
-input ItemPedidoInput { productoId: ID! cantidad: Int! }
-input NuevoPedidoInput { mesaId: Int items: [ItemPedidoInput!]! }
 type Query {
-productos(filtro: FiltroProductos): [Producto!]!
-producto(id: ID!): Producto
-TP Final · Cafetería Origen: de REST a GraphQL
-Page 3 of 15
-pedido(id: ID!): Pedido
-pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]! # BARISTA,
-MOZO, ADMIN
-resenas: [Resena!]!
-reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]! # ADMIN
-usuarios: [Usuario!]! # ADMIN
-yo: Usuario
+  productos(filtro: FiltroProductos): [Producto!]!
+  producto(id: ID!): Producto
+  variedades: [String!]!
+  pedidos(mesa: String): [Pedido!]!
+  pedido(id: ID!): PedidoConItems
+  resenas: [Resena!]!
+  yo: Usuario!
 }
+
 type Mutation {
-login(usuario: String!, contrasena: String!): Usuario!
-logout: Boolean!
-crearPedido(input: NuevoPedidoInput!): Pedido!
-cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido! # BARISTA,
-ADMIN
-crearResena(texto: String!, puntaje: Int!): Resena! # usuario
-logueado
-cambiarRol(usuarioId: ID!, rol: Rol!): Usuario! # ADMIN
-probarConexion(host: String!): Boolean! # ADMIN
+  login(username: String, password: String): Usuario!
+  logout: String!
+  crearPedido(
+    mesa: String
+    cliente: String
+    items: [ItemPedidoInput!]
+  ): PedidoConItems!
+  crearResena(
+    autor: String
+    texto: String
+    calificacion: Int
+  ): Resena!
+}
+
+input FiltroProductos {
+  tipo: String
+  variedad: String
+  texto: String
+}
+
+input ItemPedidoInput {
+  productoId: ID
+  cantidad: Int
+}
+
+type Producto {
+  id: ID!
+  nombre: String!
+  tipo: String!
+  variedad: String
+  tamano: String
+  gramos: Int
+  precio: Float!
+  precioBase: Float!
+  precioPorGramo: Float!
+  descripcion: String!
+  activo: Boolean!
+}
+
+type Pedido {
+  id: ID!
+  mesa: String
+  cliente: String
+  estado: String!
+  total: Float!
+  creadoEn: String!
+}
+
+type PedidoConItems {
+  id: ID!
+  mesa: String
+  cliente: String
+  estado: String!
+  total: Float!
+  creadoEn: String!
+  items: [PedidoItem!]!
+}
+
+type PedidoItem {
+  id: ID!
+  cantidad: Int!
+  precioUnitario: Float!
+  subtotal: Float!
+  producto: Producto!
+}
+
+type Resena {
+  id: ID!
+  autor: String
+  texto: String
+  calificacion: Int
+  creadoEn: String!
+}
+
+type Usuario {
+  id: ID!
+  username: String!
+  rol: String!
+  nombre: String
 }

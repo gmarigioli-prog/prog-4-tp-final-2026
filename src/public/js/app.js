@@ -4,7 +4,6 @@
 (function () {
   "use strict";
 
-  var API = "/api";
   var CARRITO_KEY = "origen.carrito";
 
   var estado = {
@@ -28,31 +27,63 @@
     return String(valor == null ? "" : valor);
   }
 
-  function api(url, opciones) {
-    return fetch(API + url, opciones).then(function (res) {
-      return res
-        .json()
-        .catch(function () {
-          return {};
-        })
-        .then(function (data) {
-          return { ok: res.ok, status: res.status, data: data };
+  function leerCookie(nombre) {
+    var prefijo = nombre + "=";
+    var cookies = document.cookie.split(";");
+    for (var i = 0; i < cookies.length; i++) {
+      var cookie = cookies[i].trim();
+      if (cookie.indexOf(prefijo) === 0) {
+        return decodeURIComponent(cookie.substring(prefijo.length));
+      }
+    }
+    return "";
+  }
+
+  function asegurarTokenCsrf() {
+    var token = leerCookie("csrf");
+    return token
+      ? Promise.resolve(token)
+      : Promise.reject(new Error("No se encontró la cookie anti-CSRF."));
+  }
+
+  function solicitudGraphql(consulta, variables, protegida) {
+    var token = protegida ? asegurarTokenCsrf() : Promise.resolve("");
+    return token.then(function (csrf) {
+      var encabezados = { "Content-Type": "application/json" };
+      if (protegida) encabezados["X-CSRF-Token"] = csrf;
+      return fetch("/graphql", {
+        method: "POST",
+        headers: encabezados,
+        body: JSON.stringify({ query: consulta, variables: variables || {} }),
+      }).then(function (respuesta) {
+        return respuesta.json().then(function (datos) {
+          return {
+            ok: respuesta.ok && !datos.errors,
+            status: respuesta.status,
+            data: datos.data || {},
+            errors: datos.errors || [],
+          };
         });
+      });
     });
   }
 
-  function postJSON(url, cuerpo) {
-    return api("/csrf-token").then(function (csrf) {
-      var token = csrf.data && (csrf.data.token || csrf.data.csrfToken);
-      return api(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": token || "",
-        },
-        body: JSON.stringify(cuerpo || {}),
-      });
-    });
+  function mensajeError(respuesta, predeterminado) {
+    if (respuesta.errors && respuesta.errors.length) {
+      return respuesta.errors[0].message || predeterminado;
+    }
+    return predeterminado;
+  }
+
+  function codigoError(respuesta) {
+    if (
+      respuesta.errors &&
+      respuesta.errors.length &&
+      respuesta.errors[0].extensions
+    ) {
+      return respuesta.errors[0].extensions.code || "";
+    }
+    return "";
   }
 
   function crearElemento(tag, clase, texto) {
@@ -79,23 +110,40 @@
   }
 
   /* ------------------------------------------------------------- catálogo */
-  function urlCatalogo() {
-    var params = new URLSearchParams();
-    if (estado.tipo) params.set("tipo", estado.tipo);
-    if (estado.variedad) params.set("variedad", estado.variedad);
-    if (estado.q) params.set("q", estado.q);
-    var s = params.toString();
-    return "/productos" + (s ? "?" + s : "");
-  }
-
   function cargarProductos() {
-    return api(urlCatalogo()).then(function (resp) {
+    return solicitudGraphql(
+      "query Productos($filtro: FiltroProductos) { productos(filtro: $filtro) { id nombre tipo variedad tamano precio descripcion } }",
+      {
+        filtro: {
+          tipo: estado.tipo || null,
+          variedad: estado.variedad || null,
+          texto: estado.q || null,
+        },
+      },
+      false,
+    ).then(function (resp) {
       if (!resp.ok) {
-        renderErrorProductos(resp.data && resp.data.error);
+        renderErrorProductos(mensajeError(resp, "error desconocido"));
         return;
       }
-      renderProductos(resp.data.productos);
-      renderResultado(resp.data.filtros, resp.data.total);
+      var productos = resp.data.productos || [];
+      renderProductos(productos);
+      renderResultado({ q: estado.q }, productos.length);
+    });
+  }
+
+  function cargarVariedades() {
+    return solicitudGraphql("query { variedades }", {}, false).then(function (resp) {
+      if (!resp.ok) return;
+      var selector = $("#filtro-variedad");
+      var opciones = [crearElemento("option", "", "Todos los orígenes")];
+      opciones[0].value = "";
+      (resp.data.variedades || []).forEach(function (variedad) {
+        var opcion = crearElemento("option", "", variedad);
+        opcion.value = variedad;
+        opciones.push(opcion);
+      });
+      selector.replaceChildren.apply(selector, opciones);
     });
   }
 
@@ -273,29 +321,34 @@
     feedback.className = "form-feedback";
     feedback.textContent = "Enviando…";
 
-    postJSON("/pedidos", {
-      mesa: $("#pedido-mesa").value,
-      cliente: $("#pedido-cliente").value,
-      items: estado.carrito.map(function (item) {
-        return { productoId: item.id, cantidad: item.cantidad };
-      }),
-    })
+    solicitudGraphql(
+      "mutation CrearPedido($mesa: String, $cliente: String, $items: [ItemPedidoInput!]) { crearPedido(mesa: $mesa, cliente: $cliente, items: $items) { id total mesa } }",
+      {
+        mesa: $("#pedido-mesa").value,
+        cliente: $("#pedido-cliente").value,
+        items: estado.carrito.map(function (item) {
+          return { productoId: String(item.id), cantidad: item.cantidad };
+        }),
+      },
+      true,
+    )
       .then(function (resp) {
         if (!resp.ok) {
           feedback.className = "form-feedback is-error";
           feedback.textContent =
             "No pudimos enviar el pedido: " +
-            (resp.data.error || "error desconocido");
+            mensajeError(resp, "error desconocido");
           return;
         }
+        var pedido = resp.data.crearPedido;
         feedback.className = "form-feedback is-ok";
         feedback.textContent =
           "¡Pedido #" +
-          resp.data.id +
+          pedido.id +
           " recibido! Total " +
-          money(resp.data.total) +
+          money(pedido.total) +
           ". Te atendemos en la mesa " +
-          resp.data.mesa +
+          pedido.mesa +
           ".";
         estado.carrito = [];
         guardarCarrito();
@@ -310,12 +363,16 @@
 
   /* --------------------------------------------------------------- reseñas */
   function cargarReseñas() {
-    return api("/comentarios").then(function (resp) {
+    return solicitudGraphql(
+      "query Resenas { resenas { id autor texto calificacion } }",
+      {},
+      false,
+    ).then(function (resp) {
       var cont = $("#lista-resenas");
       if (
         !resp.ok ||
-        !resp.data.comentarios ||
-        resp.data.comentarios.length === 0
+        !resp.data.resenas ||
+        resp.data.resenas.length === 0
       ) {
         cont.replaceChildren(
           crearElemento(
@@ -327,7 +384,7 @@
         return;
       }
       cont.replaceChildren();
-      resp.data.comentarios.forEach(function (c) {
+      resp.data.resenas.forEach(function (c) {
         var estrellas = "";
         var i;
         for (i = 0; i < Number(c.calificacion || 0); i++) estrellas += "★";
@@ -348,21 +405,61 @@
     feedback.className = "form-feedback";
     feedback.textContent = "Publicando…";
 
-    postJSON("/comentarios", {
-      autor: $("#resena-autor").value,
-      texto: $("#resena-texto").value,
-      calificacion: Number($("#resena-calificacion").value),
-    }).then(function (resp) {
+    solicitudGraphql(
+      "mutation CrearResena($autor: String, $texto: String, $calificacion: Int) { crearResena(autor: $autor, texto: $texto, calificacion: $calificacion) { id } }",
+      {
+        autor: $("#resena-autor").value,
+        texto: $("#resena-texto").value,
+        calificacion: Number($("#resena-calificacion").value),
+      },
+      true,
+    ).then(function (resp) {
       if (!resp.ok) {
+        if (codigoError(resp) === "UNAUTHENTICATED") {
+          $("#login-publico-feedback").textContent =
+            "Iniciá sesión para publicar tu reseña.";
+          $("#login-publico-form").hidden = false;
+          $("#login-publico-usuario").focus();
+          feedback.className = "form-feedback is-error";
+          feedback.textContent = "Necesitás iniciar sesión para publicar.";
+          return;
+        }
         feedback.className = "form-feedback is-error";
         feedback.textContent =
-          "No se pudo publicar: " + (resp.data.error || "error desconocido");
+          "No se pudo publicar: " + mensajeError(resp, "error desconocido");
         return;
       }
       feedback.className = "form-feedback is-ok";
       feedback.textContent = "¡Gracias por tu reseña!";
       $("#form-resena").reset();
       cargarReseñas();
+    });
+  }
+
+  function iniciarSesionPublica(evento) {
+    evento.preventDefault();
+    var feedback = $("#login-publico-feedback");
+    feedback.textContent = "Iniciando sesión…";
+    solicitudGraphql(
+      "mutation Login($username: String, $password: String) { login(username: $username, password: $password) { username } }",
+      {
+        username: $("#login-publico-usuario").value,
+        password: $("#login-publico-contrasena").value,
+      },
+      false,
+    ).then(function (resp) {
+      if (!resp.ok) {
+        feedback.textContent = mensajeError(
+          resp,
+          "No se pudo iniciar sesión.",
+        );
+        return;
+      }
+      $("#login-publico-form").hidden = true;
+      feedback.textContent = "";
+      $("#resena-feedback").textContent =
+        "Sesión iniciada. Ya podés publicar tu reseña.";
+      $("#resena-texto").focus();
     });
   }
 
@@ -413,20 +510,13 @@
 
     $("#form-pedido").addEventListener("submit", enviarPedido);
     $("#form-resena").addEventListener("submit", enviarReseña);
+    $("#login-publico-form").addEventListener("submit", iniciarSesionPublica);
 
     // Carga inicial
-    api(urlCatalogo()).then(function (resp) {
-      if (resp.ok) {
-        (resp.data.productos || []).forEach(function (p) {
-          window.__productos[p.id] = p;
-        });
-        renderProductos(resp.data.productos);
-        renderResultado(resp.data.filtros, resp.data.total);
-      } else {
-        renderErrorProductos(resp.data.error);
-      }
-    });
+    cargarProductos();
+    cargarVariedades();
     cargarReseñas();
+    asegurarTokenCsrf();
     renderCarrito();
   }
 

@@ -47,7 +47,7 @@ export function leerCookies(req: Request): Record<string, string> {
 /** Crea una sesión nueva para el usuario y setea la cookie. */
 export function crearSesion(
   req: Request,
-  res: Response,
+  res: Pick<Response, "cookie">,
   usuario: UsuarioSesion,
 ): string {
   destruirSesion(req);
@@ -66,6 +66,12 @@ export function crearSesion(
   res.cookie("sid", id, {
     path: "/",
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 8 * 60 * 60 * 1000,
+  });
+  res.cookie("csrf", sesiones.get(id)?.csrfToken, {
+    path: "/",
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     maxAge: 8 * 60 * 60 * 1000,

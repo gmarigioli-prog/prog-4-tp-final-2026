@@ -46,13 +46,48 @@
     });
   }
 
-  function apiConTokenCsrf(url, opciones) {
-    return api("/csrf-token").then(function (csrf) {
-      var token = csrf.data && (csrf.data.token || csrf.data.csrfToken);
-      var headers = Object.assign({}, opciones.headers || {});
-      if (token) headers["X-CSRF-Token"] = token;
-      return api(url, Object.assign({}, opciones, { headers: headers }));
+  function leerCookie(nombre) {
+    var prefijo = nombre + "=";
+    var cookies = document.cookie.split(";");
+    for (var i = 0; i < cookies.length; i++) {
+      var cookie = cookies[i].trim();
+      if (cookie.indexOf(prefijo) === 0) {
+        return decodeURIComponent(cookie.substring(prefijo.length));
+      }
+    }
+    return "";
+  }
+
+  function solicitudGraphql(consulta, variables, protegida) {
+    var encabezados = { "Content-Type": "application/json" };
+    if (protegida) encabezados["X-CSRF-Token"] = leerCookie("csrf");
+    return fetch("/graphql", {
+      method: "POST",
+      headers: encabezados,
+      body: JSON.stringify({ query: consulta, variables: variables || {} }),
+    }).then(function (res) {
+      return res.json().then(function (datos) {
+        return {
+          ok: res.ok && !datos.errors,
+          status: res.status,
+          data: datos.data || {},
+          errors: datos.errors || [],
+        };
+      });
     });
+  }
+
+  function mensajeGraphql(resp) {
+    return resp.errors && resp.errors.length
+      ? resp.errors[0].message
+      : "error desconocido";
+  }
+
+  function apiConTokenCsrf(url, opciones) {
+    var token = leerCookie("csrf");
+    var headers = Object.assign({}, opciones.headers || {});
+    if (token) headers["X-CSRF-Token"] = token;
+    return api(url, Object.assign({}, opciones, { headers: headers }));
   }
 
   function postJSON(url, cuerpo) {
@@ -94,26 +129,33 @@
     var caja = $("#login-feedback");
     caja.className = "form-feedback";
 
-    postJSON("/auth/login", {
-      username: $("#login-usuario").value,
-      password: $("#login-password").value,
-    }).then(function (resp) {
+    solicitudGraphql(
+      "mutation Login($username: String, $password: String) { login(username: $username, password: $password) { id username rol nombre } }",
+      {
+        username: $("#login-usuario").value,
+        password: $("#login-password").value,
+      },
+      false,
+    ).then(function (resp) {
       if (!resp.ok) {
         feedback(
           caja,
-          "No pudimos iniciar sesión: " +
-            (resp.data.error || "error desconocido"),
+          "No pudimos iniciar sesión: " + mensajeGraphql(resp),
           false,
         );
         return;
       }
-      usuario = resp.data.usuario;
+      usuario = resp.data.login;
       mostrarPanel();
     });
   }
 
   function cerrarSesion() {
-    postJSON("/auth/logout", {}).then(function () {
+    solicitudGraphql("mutation { logout }", {}, true).then(function (resp) {
+      if (!resp.ok) {
+        alert("No se pudo cerrar la sesión: " + mensajeGraphql(resp));
+        return;
+      }
       usuario = null;
       $("#vista-login").hidden = false;
       $("#vista-panel").hidden = true;
@@ -615,12 +657,14 @@
     $("#btn-diagnostico").addEventListener("click", verDiagnostico);
 
     // ¿Ya hay sesión?
-    api("/auth/yo").then(function (resp) {
+    solicitudGraphql("query { yo { id username rol nombre } }", {}, false).then(
+      function (resp) {
       if (resp.ok) {
-        usuario = resp.data.usuario;
+        usuario = resp.data.yo;
         mostrarPanel();
       }
-    });
+      },
+    );
   }
 
   if (document.readyState === "loading") {

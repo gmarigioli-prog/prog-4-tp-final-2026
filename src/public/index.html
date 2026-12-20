@@ -177,7 +177,7 @@
             </label>
             <label class="field">
               <span>Tu nombre</span>
-              <input type="text" id="pedido-cliente" name="cliente" required minlength="2" maxlength="40" placeholder="Ej: Ana">
+              <input type="text" id="pedido-cliente" name="cliente" required minlength="1" maxlength="50" placeholder="Ej: Ana">
             </label>
           </div>
           <button type="submit" class="btn btn-primary btn-block">Enviar pedido a la barra</button>
@@ -210,6 +210,19 @@
       </header>
 
       <div class="reviews-layout">
+        <form class="card form-card" id="login-publico-form" hidden>
+          <h3>Iniciá sesión para publicar</h3>
+          <label class="field">
+            <span>Usuario</span>
+            <input type="text" id="login-publico-usuario" required autocomplete="username">
+          </label>
+          <label class="field">
+            <span>Contraseña</span>
+            <input type="password" id="login-publico-contrasena" required autocomplete="current-password">
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Iniciar sesión</button>
+          <p class="form-feedback" id="login-publico-feedback"></p>
+        </form>
         <form class="card form-card" id="form-resena">
           <h3>Dejá tu reseña</h3>
           <label class="field">
@@ -228,7 +241,7 @@
           </label>
           <label class="field">
             <span>Tu opinión</span>
-            <textarea id="resena-texto" name="texto" rows="4" required minlength="3" maxlength="280" placeholder="¿Qué te gustó?"></textarea>
+            <textarea id="resena-texto" name="texto" rows="4" required minlength="3" maxlength="500" placeholder="¿Qué te gustó?"></textarea>
           </label>
           <button type="submit" class="btn btn-primary btn-block">Publicar reseña</button>
           <p class="form-feedback" id="resena-feedback"></p>

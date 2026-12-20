@@ -14,11 +14,18 @@
  * =============================================================================
  */
 
-import { test, before, after, describe } from 'node:test';
+import { test, beforeAll as before, afterAll as after, describe } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 
-import { app, prepararBase, crearUsuarioDePrueba, limpiarDatosDePrueba } from './helpers';
+import {
+  app,
+  agente,
+  prepararBase,
+  crearUsuarioDePrueba,
+  limpiarDatosDePrueba,
+  solicitudGraphql,
+} from './helpers';
 
 describe('Seguridad · Fuerza bruta', () => {
   before(async () => {
@@ -35,12 +42,15 @@ describe('Seguridad · Fuerza bruta', () => {
 
     const INTENTOS = 10;
     let bloqueado = false;
-    let statusBloqueo = null;
+    let statusBloqueo: number | null = null;
+    const http = agente();
 
     for (let i = 0; i < INTENTOS; i++) {
-      const res = await request(app)
-        .post('/api/auth/login')
-        .send({ username: 'sec_brute', password: `intento-fallido-${i}` });
+      const res = await solicitudGraphql(
+        http,
+        'mutation Login($username: String, $password: String) { login(username: $username, password: $password) { username } }',
+        { username: 'sec_brute', password: `intento-fallido-${i}` },
+      );
 
       if (res.status !== 401) {
         bloqueado = true;
@@ -61,9 +71,11 @@ describe('Seguridad · Fuerza bruta', () => {
   });
 
   test('el login correcto sigue funcionando después de un bloqueo', async () => {
-    const res = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'sec_brute', password: 'Sec_Clave_2024!' });
+    const res = await solicitudGraphql(
+      agente(),
+      'mutation Login($username: String, $password: String) { login(username: $username, password: $password) { username } }',
+      { username: 'sec_brute', password: 'Sec_Clave_2024!' },
+    );
 
     assert.ok(
       res.status === 200 || res.status === 429 || res.status === 403 || res.status === 423,

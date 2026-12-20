@@ -14,7 +14,7 @@
  * =============================================================================
  */
 
-import { test, before, after, describe } from 'node:test';
+import { test, beforeAll as before, afterAll as after, describe } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 
@@ -25,6 +25,7 @@ import {
   login,
   crearUsuarioDePrueba,
   limpiarDatosDePrueba,
+  solicitudGraphql,
 } from './helpers';
 
 describe('Seguridad · Login', () => {
@@ -40,24 +41,32 @@ describe('Seguridad · Login', () => {
   test('los mensajes de login son genéricos (sin enumeración de usuarios)', async () => {
     await crearUsuarioDePrueba('sec_enum', 'Sec_Clave_2024!', 'barista');
 
-    const inexistente = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'usuario-que-no-existe-xyz', password: 'x' });
-    const contraseñaIncorrecta = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'sec_enum', password: 'contraseña-equivocada' });
+    const consulta = 'mutation Login($username: String, $password: String) { login(username: $username, password: $password) { username } }';
+    const inexistente = await solicitudGraphql(agente(), consulta, {
+      username: 'usuario-que-no-existe-xyz',
+      password: 'x',
+    });
+    const contraseñaIncorrecta = await solicitudGraphql(agente(), consulta, {
+      username: 'sec_enum',
+      password: 'contraseña-equivocada',
+    });
 
     assert.equal(
-      inexistente.body.error,
-      contraseñaIncorrecta.body.error,
-      `Los mensajes distinguen entre "usuario inexistente" (${inexistente.body.error}) y ` +
-        `"contraseña incorrecta" (${contraseñaIncorrecta.body.error}): permite enumerar usuarios.`
+      inexistente.body.errors?.[0]?.message,
+      contraseñaIncorrecta.body.errors?.[0]?.message,
+      `Los mensajes distinguen credenciales inválidas y permiten enumerar usuarios.`
     );
+    assert.equal(inexistente.status, 401);
+    assert.equal(contraseñaIncorrecta.status, 401);
   });
 
   test('el login NO acepta el bypass con payload SQL', async () => {
     const http = agente();
-    const res = await login(http, "' OR 1=1 --", 'cualquiera');
+    const res = await solicitudGraphql(
+      http,
+      'mutation Login($username: String, $password: String) { login(username: $username, password: $password) { username } }',
+      { username: "' OR 1=1 --", password: 'cualquiera' },
+    );
 
     assert.notEqual(
       res.status,
@@ -70,7 +79,11 @@ describe('Seguridad · Login', () => {
   });
 
   test('el login NO acepta el payload que comenta la contraseña', async () => {
-    const res = await login(agente(), "admin'--", 'cualquiera');
+    const res = await solicitudGraphql(
+      agente(),
+      'mutation Login($username: String, $password: String) { login(username: $username, password: $password) { username } }',
+      { username: "admin'--", password: 'cualquiera' },
+    );
     assert.notEqual(res.status, 200, 'El login aceptó "admin\'--" sin contraseña válida.');
   });
 });

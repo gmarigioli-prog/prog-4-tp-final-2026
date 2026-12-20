@@ -6,18 +6,34 @@ import {
   destruirSesion,
   obtenerSesion,
 } from "../middleware/sesion";
+import { esSolicitudLoginGraphql } from "../graphql/seguridad";
 
 const router = express.Router();
-const limitarIntentosLogin = rateLimit({
+const mensajeLimite = "Demasiados intentos. Intenta nuevamente más tarde.";
+export const limitarIntentosLogin = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  handler: (_req, res) => {
-    res.status(429).json({
-      error: "Demasiados intentos. Intenta nuevamente más tarde.",
-    });
+  skip: (req) => {
+    const ruta = req.originalUrl.split("?")[0];
+    return ruta !== "/api/auth/login" && !esSolicitudLoginGraphql(req.body);
+  },
+  handler: (req, res) => {
+    if (req.originalUrl.startsWith("/graphql")) {
+      res.status(429).json({
+        error: mensajeLimite,
+        errors: [
+          {
+            message: mensajeLimite,
+            extensions: { code: "TOO_MANY_REQUESTS" },
+          },
+        ],
+      });
+      return;
+    }
+    res.status(429).json({ error: mensajeLimite });
   },
 });
 

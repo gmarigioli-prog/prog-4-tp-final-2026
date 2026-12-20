@@ -1,4 +1,4 @@
-import { after } from 'node:test';
+import { afterAll as after } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import app from '../src/app';
@@ -43,27 +43,29 @@ export function agente(): Agente {
   return request.agent(app);
 }
 
+/** Envía una operación GraphQL como JSON y adjunta el token doble si se indica. */
+export function solicitudGraphql(
+  agenteHttp: Agente,
+  query: string,
+  variables?: Record<string, unknown>,
+  csrfToken?: string,
+) {
+  const solicitud = agenteHttp
+    .post("/graphql")
+    .set("Content-Type", "application/json");
+  if (csrfToken) solicitud.set("X-CSRF-Token", csrfToken);
+  return solicitud.send({ query, variables });
+}
+
 /**
- * Devuelve el token anti-CSRF si la aplicación lo expone.
- * Antes de las correcciones devuelve null (no hay token).
- *
- * Se prueban varias rutas posibles porque cada grupo puede llamarle distinto
- * al endpoint (por ejemplo /api/csrf-token o /api/auth/csrf-token).
+ * Obtiene el token anti-CSRF de la cookie entregada al servir la página.
  */
 export async function tokenCsrf(agenteHttp: Agente): Promise<string | null> {
-  const rutas = ['/api/csrf-token', '/api/auth/csrf-token', '/api/auth/csrf', '/api/csrf'];
-  for (const ruta of rutas) {
-    try {
-      const res = await agenteHttp.get(ruta);
-      if (res.status === 200 && res.body) {
-        if (res.body.token) return res.body.token;
-        if (res.body.csrfToken) return res.body.csrfToken;
-      }
-    } catch (err) {
-      /* esa ruta no existe: la app todavía no expone el token */
-    }
-  }
-  return null;
+  const res = await agenteHttp.get('/');
+  const setCookie = res.headers['set-cookie'];
+  const cookies = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  const cookie = cookies.find((valor) => valor.startsWith('csrf='));
+  return cookie ? decodeURIComponent(cookie.slice('csrf='.length).split(';')[0]) : null;
 }
 
 /** POST con token anti-CSRF si existe. */

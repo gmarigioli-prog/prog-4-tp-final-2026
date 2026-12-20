@@ -8,29 +8,42 @@
     "start": "node --import tsx src/server.ts",
     "dev": "node --import tsx --watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test --test-concurrency=1 tests/productos.test.ts tests/pedidos.test.ts tests/auth.test.ts tests/reportes.test.ts",
-    "test:seguridad": "node --import tsx --test --test-concurrency=1 tests/seguridad.test.ts tests/seguridad-login.test.ts tests/seguridad-fuerza-bruta.test.ts",
-    "test:todo": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\"",
+    "codegen": "graphql-codegen --config codegen.ts && tsx scripts/normalizar-tipos-codegen.ts",
+    "test": "vitest run",
+    "test:seguridad": "vitest run tests/seguridad.test.ts tests/seguridad-login.test.ts tests/seguridad-fuerza-bruta.test.ts --maxWorkers=1 --no-file-parallelism",
+    "test:todo": "vitest run",
+    "test:configuracion": "node --test tests/configuracion-migracion.test.cjs tests/documentacion/matriz-migracion.test.cjs tests/documentacion/registro-tdd.test.cjs",
+    "test:e2e": "playwright test",
     "check:security": "node --import tsx scripts/check-security.ts"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@apollo/server": "4.13.0",
     "bcryptjs": "^2.4.3",
+    "dataloader": "2.2.3",
     "express": "^4.19.2",
     "express-rate-limit": "^7.4.0",
+    "graphql": "16.15.0",
     "helmet": "^7.1.0",
     "pg": "^8.12.0",
-    "tsx": "^4.19.2"
+    "tsx": "^4.19.2",
+    "zod": "4.1.12"
   },
   "devDependencies": {
+    "@graphql-codegen/cli": "6.0.0",
+    "@graphql-codegen/typescript": "5.0.6",
+    "@graphql-codegen/typescript-resolvers": "5.1.3",
+    "@playwright/test": "1.58.2",
     "@types/bcryptjs": "^2.4.6",
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.11.10",
     "@types/supertest": "^6.0.2",
-    "supertest": "^7.0.0",
-    "typescript": "^5.7.2"
+    "supertest": "7.1.4",
+    "typescript": "5.7.2",
+    "vite": "6.4.0",
+    "vitest": "3.2.4"
   }
 }
