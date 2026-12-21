@@ -17,6 +17,7 @@ const configuracion = {
       Producto: "../tipos#Producto",
       Pedido: "../tipos#Pedido",
       PedidoConItems: "../tipos#PedidoConItems",
+      PedidoSeguimiento: "../tipos#PedidoConItems",
       PedidoItem: "../tipos#PedidoItem",
       Resena: "../tipos#Comentario",
       Usuario: "../tipos#UsuarioSesion",

@@ -7,8 +7,11 @@ import type { Contexto } from "../contexto";
 import type { ProductoConPrecio, UsuarioSesion } from "../../tipos";
 import type {
   QueryProductoArgs,
+  QueryPedidosArgs,
   QueryProductosArgs,
 } from "../tipos-generados";
+import { z } from "zod";
+import { requerirPersonal } from "../seguridad";
 
 type PadreConsulta = Record<PropertyKey, never>;
 
@@ -51,15 +54,41 @@ export function resolverYo(
 const resolverVariedades: NonNullable<QueryResolvers["variedades"]> = () =>
   catalogo.variedades();
 
-const resolverPedidos: NonNullable<QueryResolvers["pedidos"]> = (
-  _padre,
-  { mesa },
-) => pedidos.listar(mesa ?? undefined);
+const estadosActivos = ["PENDIENTE", "EN_PREPARACION", "LISTO"] as const;
+const estadoActivoSchema = z.enum(estadosActivos);
 
-const resolverPedido: NonNullable<QueryResolvers["pedido"]> = (
+function validarEstadoActivo(estado: string): (typeof estadosActivos)[number] {
+  const resultado = estadoActivoSchema.safeParse(estado);
+  if (!resultado.success) {
+    throw new GraphQLError("El estado no pertenece a la cola activa.", {
+      extensions: { code: "BAD_USER_INPUT" },
+    });
+  }
+  return resultado.data;
+}
+
+export const resolverPedidos: NonNullable<QueryResolvers["pedidos"]> = (
+  _padre,
+  { estado, mesa }: Partial<QueryPedidosArgs>,
+  contexto,
+) => {
+  requerirPersonal(contexto);
+  const estadoValido = estado == null ? undefined : validarEstadoActivo(estado);
+  return pedidos.listarCola(estadoValido, mesa ?? undefined);
+};
+
+const resolverPedido: NonNullable<QueryResolvers["pedido"]> = async (
   _padre,
   { id },
-) => pedidos.obtenerConItems(id);
+): Promise<Awaited<ReturnType<typeof pedidos.obtenerConItems>>> => {
+  const pedido = await pedidos.obtenerConItems(id);
+  if (!pedido) {
+    throw new GraphQLError("No se encontró el pedido.", {
+      extensions: { code: "NOT_FOUND" },
+    });
+  }
+  return pedido;
+};
 
 const resolverResenas: NonNullable<QueryResolvers["resenas"]> = () =>
   comentarios.listar();

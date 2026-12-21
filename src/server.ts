@@ -4,12 +4,8 @@ import { inicializarBase } from './inicializar';
 
 export async function arrancar(): Promise<void> {
   await iniciarGraphql();
-  try {
-    await inicializarBase();
-    console.log('[origen] datos iniciales verificados en la base de datos');
-  } catch (err) {
-    console.error('[origen] no se pudieron cargar los datos iniciales:', (err as Error).message);
-  }
+  await inicializarBase();
+  console.log('[origen] datos iniciales verificados en la base de datos');
 
   app.listen(config.port, () => {
     // Puerto publicado en el host (docker-compose.yml). Fuera de Docker el

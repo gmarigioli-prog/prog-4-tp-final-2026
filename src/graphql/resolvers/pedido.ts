@@ -3,15 +3,24 @@ import type {
   PedidoResolvers,
   PedidoConItemsResolvers,
   PedidoItemResolvers,
+  PedidoSeguimientoResolvers,
 } from "../tipos-generados";
 
 export const pedidoResolvers: PedidoResolvers = {
   creadoEn: (pedido) => pedido.creado_en.toISOString(),
   total: (pedido) => Number(pedido.total),
+  items: (_pedido, _args, contexto) =>
+    contexto.loaders.itemsPedido.load(_pedido.id),
 };
 
 export const pedidoConItemsResolvers: PedidoConItemsResolvers = {
   ...pedidoResolvers,
+  items: (pedido) => pedido.items,
+};
+
+export const pedidoSeguimientoResolvers: PedidoSeguimientoResolvers = {
+  creadoEn: (pedido) => pedido.creado_en.toISOString(),
+  total: (pedido) => Number(pedido.total),
   items: (pedido) => pedido.items,
 };
 
