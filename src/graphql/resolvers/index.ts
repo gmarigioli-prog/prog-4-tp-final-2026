@@ -4,6 +4,7 @@ import {
   pedidoConItemsResolvers,
   pedidoItemResolvers,
   pedidoResolvers,
+  pedidoSeguimientoResolvers,
 } from "./pedido";
 import { productoResolvers } from "./producto";
 import { consultaResolvers } from "./consulta";
@@ -16,6 +17,7 @@ export const resolvers: Resolvers = {
   Producto: productoResolvers,
   Pedido: pedidoResolvers,
   PedidoConItems: pedidoConItemsResolvers,
+  PedidoSeguimiento: pedidoSeguimientoResolvers,
   PedidoItem: pedidoItemResolvers,
   Resena: resenaResolvers,
   Usuario: usuarioResolvers,

@@ -2,8 +2,8 @@ type Query {
   productos(filtro: FiltroProductos): [Producto!]!
   producto(id: ID!): Producto
   variedades: [String!]!
-  pedidos(mesa: String): [Pedido!]!
-  pedido(id: ID!): PedidoConItems
+  pedidos(estado: String, mesa: String): [Pedido!]!
+  pedido(id: ID!): PedidoSeguimiento
   resenas: [Resena!]!
   yo: Usuario!
 }
@@ -16,6 +16,7 @@ type Mutation {
     cliente: String
     items: [ItemPedidoInput!]
   ): PedidoConItems!
+  cambiarEstadoPedido(id: ID!, estado: String!): Pedido!
   crearResena(
     autor: String
     texto: String
@@ -55,12 +56,21 @@ type Pedido {
   estado: String!
   total: Float!
   creadoEn: String!
+  items: [PedidoItem!]!
 }
 
 type PedidoConItems {
   id: ID!
   mesa: String
   cliente: String
+  estado: String!
+  total: Float!
+  creadoEn: String!
+  items: [PedidoItem!]!
+}
+
+type PedidoSeguimiento {
+  id: ID!
   estado: String!
   total: Float!
   creadoEn: String!

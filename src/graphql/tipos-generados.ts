@@ -31,10 +31,17 @@ export type ItemPedidoInput = {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  cambiarEstadoPedido: Pedido;
   crearPedido: PedidoConItems;
   crearResena: Resena;
   login: Usuario;
   logout: Scalars['String']['output'];
+};
+
+
+export type MutationCambiarEstadoPedidoArgs = {
+  estado: Scalars['String']['input'];
+  id: Scalars['ID']['input'];
 };
 
 
@@ -63,6 +70,7 @@ export type Pedido = {
   creadoEn: Scalars['String']['output'];
   estado: Scalars['String']['output'];
   id: Scalars['ID']['output'];
+  items: Array<PedidoItem>;
   mesa: Maybe<Scalars['String']['output']>;
   total: Scalars['Float']['output'];
 };
@@ -87,6 +95,15 @@ export type PedidoItem = {
   subtotal: Scalars['Float']['output'];
 };
 
+export type PedidoSeguimiento = {
+  __typename?: 'PedidoSeguimiento';
+  creadoEn: Scalars['String']['output'];
+  estado: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  items: Array<PedidoItem>;
+  total: Scalars['Float']['output'];
+};
+
 export type Producto = {
   __typename?: 'Producto';
   activo: Scalars['Boolean']['output'];
@@ -104,7 +121,7 @@ export type Producto = {
 
 export type Query = {
   __typename?: 'Query';
-  pedido: Maybe<PedidoConItems>;
+  pedido: Maybe<PedidoSeguimiento>;
   pedidos: Array<Pedido>;
   producto: Maybe<Producto>;
   productos: Array<Producto>;
@@ -120,6 +137,7 @@ export type QueryPedidoArgs = {
 
 
 export type QueryPedidosArgs = {
+  estado: InputMaybe<Scalars['String']['input']>;
   mesa: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -233,6 +251,7 @@ export type ResolversTypes = {
   Pedido: ResolverTypeWrapper<PedidoModel>;
   PedidoConItems: ResolverTypeWrapper<PedidoConItemsModel>;
   PedidoItem: ResolverTypeWrapper<PedidoItemModel>;
+  PedidoSeguimiento: ResolverTypeWrapper<PedidoConItemsModel>;
   Producto: ResolverTypeWrapper<ProductoModel>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   Resena: ResolverTypeWrapper<ComentarioModel>;
@@ -252,6 +271,7 @@ export type ResolversParentTypes = {
   Pedido: PedidoModel;
   PedidoConItems: PedidoConItemsModel;
   PedidoItem: PedidoItemModel;
+  PedidoSeguimiento: PedidoConItemsModel;
   Producto: ProductoModel;
   Query: Record<PropertyKey, never>;
   Resena: ComentarioModel;
@@ -260,6 +280,7 @@ export type ResolversParentTypes = {
 };
 
 export type MutationResolvers<ContextType = Contexto, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  cambiarEstadoPedido?: Resolver<ResolversTypes['Pedido'], ParentType, ContextType, RequireFields<MutationCambiarEstadoPedidoArgs, 'estado' | 'id'>>;
   crearPedido?: Resolver<ResolversTypes['PedidoConItems'], ParentType, ContextType, Partial<MutationCrearPedidoArgs>>;
   crearResena?: Resolver<ResolversTypes['Resena'], ParentType, ContextType, Partial<MutationCrearResenaArgs>>;
   login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, Partial<MutationLoginArgs>>;
@@ -271,6 +292,7 @@ export type PedidoResolvers<ContextType = Contexto, ParentType extends Resolvers
   creadoEn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   estado?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  items?: Resolver<Array<ResolversTypes['PedidoItem']>, ParentType, ContextType>;
   mesa?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 };
@@ -293,6 +315,14 @@ export type PedidoItemResolvers<ContextType = Contexto, ParentType extends Resol
   subtotal?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 };
 
+export type PedidoSeguimientoResolvers<ContextType = Contexto, ParentType extends ResolversParentTypes['PedidoSeguimiento'] = ResolversParentTypes['PedidoSeguimiento']> = {
+  creadoEn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  estado?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  items?: Resolver<Array<ResolversTypes['PedidoItem']>, ParentType, ContextType>;
+  total?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+};
+
 export type ProductoResolvers<ContextType = Contexto, ParentType extends ResolversParentTypes['Producto'] = ResolversParentTypes['Producto']> = {
   activo?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   descripcion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -308,7 +338,7 @@ export type ProductoResolvers<ContextType = Contexto, ParentType extends Resolve
 };
 
 export type QueryResolvers<ContextType = Contexto, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
-  pedido?: Resolver<Maybe<ResolversTypes['PedidoConItems']>, ParentType, ContextType, RequireFields<QueryPedidoArgs, 'id'>>;
+  pedido?: Resolver<Maybe<ResolversTypes['PedidoSeguimiento']>, ParentType, ContextType, RequireFields<QueryPedidoArgs, 'id'>>;
   pedidos?: Resolver<Array<ResolversTypes['Pedido']>, ParentType, ContextType, Partial<QueryPedidosArgs>>;
   producto?: Resolver<Maybe<ResolversTypes['Producto']>, ParentType, ContextType, RequireFields<QueryProductoArgs, 'id'>>;
   productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType, Partial<QueryProductosArgs>>;
@@ -337,6 +367,7 @@ export type Resolvers<ContextType = Contexto> = {
   Pedido?: PedidoResolvers<ContextType>;
   PedidoConItems?: PedidoConItemsResolvers<ContextType>;
   PedidoItem?: PedidoItemResolvers<ContextType>;
+  PedidoSeguimiento?: PedidoSeguimientoResolvers<ContextType>;
   Producto?: ProductoResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   Resena?: ResenaResolvers<ContextType>;

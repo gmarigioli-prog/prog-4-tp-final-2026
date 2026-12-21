@@ -6,6 +6,7 @@ import {
   solicitudGraphql,
   tokenCsrf,
 } from "./helpers";
+import * as db from "../src/db";
 
 const CONSULTA_PRODUCTOS = `query {
   productos(filtro: { texto: "Espresso Pocillo Colombia" }) {
@@ -43,6 +44,16 @@ async function crearPedido(
   );
 }
 
+async function iniciarSesionBarista() {
+  const http = agente();
+  const respuesta = await solicitudGraphql(
+    http,
+    'mutation { login(username: "barista", password: "cafe123") { id rol } }',
+  );
+  assert.equal(respuesta.body.data.login.rol, "barista");
+  return http;
+}
+
 describe("Pedidos", () => {
   before(async () => {
     await prepararBase();
@@ -56,7 +67,7 @@ describe("Pedidos", () => {
     assert.equal(respuesta.status, 200);
     assert.equal(pedido.mesa, "3");
     assert.equal(pedido.cliente, "Ana");
-    assert.equal(pedido.estado, "abierto");
+    assert.equal(pedido.estado, "PENDIENTE");
     assert.equal(Number(pedido.total), Number(colombia.precio) * 2);
     assert.equal(pedido.items.length, 1);
   });
@@ -73,14 +84,23 @@ describe("Pedidos", () => {
   });
 
   test("Query.pedidos lista los pedidos", async () => {
+    const http = await iniciarSesionBarista();
     const respuesta = await solicitudGraphql(
-      agente(),
-      "query { pedidos { id mesa cliente estado } }",
+      http,
+      "query { pedidos { id mesa estado creadoEn items { cantidad producto { id nombre } } } }",
+      undefined,
+      (await tokenCsrf(http)) ?? undefined,
     );
 
     assert.equal(respuesta.status, 200);
     assert.ok(Array.isArray(respuesta.body.data.pedidos));
     assert.ok(respuesta.body.data.pedidos.length >= 2);
+    assert.ok(
+      respuesta.body.data.pedidos.every(
+        (pedido: { creadoEn: string; items: unknown[] }) =>
+          typeof pedido.creadoEn === "string" && Array.isArray(pedido.items),
+      ),
+    );
   });
 
   test("Query.pedido devuelve el pedido y sus items", async () => {
@@ -89,12 +109,14 @@ describe("Pedidos", () => {
     const id = creado.body.data.crearPedido.id;
     const respuesta = await solicitudGraphql(
       agente(),
-      `query { pedido(id: "${id}") { id cliente total items { cantidad producto { id nombre } } } }`,
+      `query { pedido(id: "${id}") { id estado creadoEn total items { cantidad producto { id nombre } } } }`,
     );
 
     assert.equal(respuesta.status, 200);
-    assert.equal(respuesta.body.data.pedido.cliente, "Caro");
+    assert.equal(respuesta.body.data.pedido.estado, "PENDIENTE");
     assert.equal(respuesta.body.data.pedido.items.length, 1);
+    assert.equal("cliente" in respuesta.body.data.pedido, false);
+    assert.equal("mesa" in respuesta.body.data.pedido, false);
     assert.equal(
       Number(respuesta.body.data.pedido.total),
       Number(producto.precio),
@@ -105,15 +127,107 @@ describe("Pedidos", () => {
     const producto = await productoColombia();
     const creado = await crearPedido("2", "Dani", producto.id, 1);
     const id = creado.body.data.crearPedido.id;
-    const csrf = await tokenCsrf(agente());
+    const http = await iniciarSesionBarista();
+    const csrf = await tokenCsrf(http);
     const respuesta = await solicitudGraphql(
-      agente(),
-      `mutation { cambiarEstadoPedido(id: "${id}", estado: "preparando") { id estado } }`,
+      http,
+      `mutation { cambiarEstadoPedido(id: "${id}", estado: "EN_PREPARACION") { id estado } }`,
       undefined,
       csrf ?? undefined,
     );
 
     assert.equal(respuesta.status, 200);
-    assert.equal(respuesta.body.data.cambiarEstadoPedido.estado, "preparando");
+    assert.equal(respuesta.body.data.cambiarEstadoPedido.estado, "EN_PREPARACION");
+    const seguimiento = await solicitudGraphql(
+      agente(),
+      `query { pedido(id: "${id}") { estado } }`,
+    );
+    assert.equal(seguimiento.body.data.pedido.estado, "EN_PREPARACION");
+  });
+
+  test("Mutation.cambiarEstadoPedido admite la secuencia completa y cancelar solo desde pendiente", async () => {
+    const producto = await productoColombia();
+    const creado = await crearPedido("4", "Elena", producto.id, 1);
+    const id = creado.body.data.crearPedido.id as string;
+    const http = await iniciarSesionBarista();
+    let csrf = (await tokenCsrf(http)) ?? undefined;
+
+    for (const estado of ["EN_PREPARACION", "LISTO", "ENTREGADO"]) {
+      const respuesta = await solicitudGraphql(
+        http,
+        `mutation { cambiarEstadoPedido(id: "${id}", estado: "${estado}") { estado } }`,
+        undefined,
+        csrf,
+      );
+      assert.equal(respuesta.body.data.cambiarEstadoPedido.estado, estado);
+      csrf = (await tokenCsrf(http)) ?? undefined;
+    }
+
+    const pendiente = await crearPedido("5", "Fede", producto.id, 1);
+    const idPendiente = pendiente.body.data.crearPedido.id as string;
+    const cancelado = await solicitudGraphql(
+      http,
+      `mutation { cambiarEstadoPedido(id: "${idPendiente}", estado: "CANCELADO") { estado } }`,
+      undefined,
+      csrf,
+    );
+    assert.equal(cancelado.body.data.cambiarEstadoPedido.estado, "CANCELADO");
+  });
+
+  test("inicializarBase migra estados históricos de forma idempotente", async () => {
+    const estados = ["abierto", "preparando", "listo", "entregado"];
+    const ids: number[] = [];
+    try {
+      for (const [indice, estado] of estados.entries()) {
+        const { rows } = await db.query<{ id: number }>(
+          `INSERT INTO pedidos (mesa, cliente, estado, total, creado_en)
+           VALUES ($1, $2, $3, 100, now() + ($4 * interval '1 second'))
+           RETURNING id`,
+          ["cola-migracion", `cola-migracion-${indice}`, estado, indice],
+        );
+        ids.push(rows[0].id);
+      }
+
+      await prepararBase();
+      await prepararBase();
+      const { rows } = await db.query<{ id: number; estado: string }>(
+        "SELECT id, estado FROM pedidos WHERE id = ANY($1::int[]) ORDER BY id",
+        [ids],
+      );
+      assert.deepEqual(
+        rows.map((fila) => fila.estado),
+        ["PENDIENTE", "EN_PREPARACION", "LISTO", "ENTREGADO"],
+      );
+    } finally {
+      await db.query("DELETE FROM pedidos WHERE id = ANY($1::int[])", [ids]);
+    }
+  });
+
+  test("inicializarBase revierte la migración si encuentra un estado desconocido", async () => {
+    const { rows: legado } = await db.query<{ id: number }>(
+      `INSERT INTO pedidos (mesa, cliente, estado, total)
+       VALUES ('cola-migracion', 'cola-rollback-legado', 'abierto', 100)
+       RETURNING id`,
+    );
+    const { rows: desconocido } = await db.query<{ id: number }>(
+      `INSERT INTO pedidos (mesa, cliente, estado, total)
+       VALUES ('cola-migracion', 'cola-rollback-desconocido', 'estado_desconocido', 100)
+       RETURNING id`,
+    );
+    const ids = [legado[0].id, desconocido[0].id];
+
+    try {
+      await assert.rejects(prepararBase(), /estado|pedido/i);
+      const { rows } = await db.query<{ id: number; estado: string }>(
+        "SELECT id, estado FROM pedidos WHERE id = ANY($1::int[]) ORDER BY id",
+        [ids],
+      );
+      assert.deepEqual(
+        rows.map((fila) => fila.estado),
+        ["abierto", "estado_desconocido"],
+      );
+    } finally {
+      await db.query("DELETE FROM pedidos WHERE id = ANY($1::int[])", [ids]);
+    }
   });
 });

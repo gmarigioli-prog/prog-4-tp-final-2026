@@ -18,6 +18,41 @@ export interface NuevoPedido {
 /** Id tal como llega en la URL (texto) o ya convertido. */
 type Id = number | string;
 
+export type EstadoPedido =
+  | 'PENDIENTE'
+  | 'EN_PREPARACION'
+  | 'LISTO'
+  | 'ENTREGADO'
+  | 'CANCELADO';
+
+const estadosActivos = ['PENDIENTE', 'EN_PREPARACION', 'LISTO'] as const;
+const estadosPedido: readonly EstadoPedido[] = [
+  ...estadosActivos,
+  'ENTREGADO',
+  'CANCELADO',
+];
+const transicionesPermitidas: Record<EstadoPedido, readonly EstadoPedido[]> = {
+  PENDIENTE: ['EN_PREPARACION', 'CANCELADO'],
+  EN_PREPARACION: ['LISTO'],
+  LISTO: ['ENTREGADO'],
+  ENTREGADO: [],
+  CANCELADO: [],
+};
+const estadosHistoricos = ['abierto', 'preparando', 'listo', 'entregado'];
+
+export class TransicionEstadoInvalidaError extends Error {
+  readonly status = 400;
+
+  constructor(estadoActual: string, estadoSolicitado: string) {
+    super(`No se puede cambiar el pedido de ${estadoActual} a ${estadoSolicitado}.`);
+    this.name = 'TransicionEstadoInvalidaError';
+  }
+}
+
+function esEstadoPedido(estado: string): estado is EstadoPedido {
+  return estadosPedido.some((estadoValido) => estadoValido === estado);
+}
+
 function errorValidacion(mensaje: string): Error & { status: number } {
   return Object.assign(new Error(mensaje), { status: 400 });
 }
@@ -115,7 +150,7 @@ export async function crear({ mesa, cliente, items }: NuevoPedido): Promise<Pedi
 
   const { rows } = await db.query<Pedido>(
     `INSERT INTO pedidos (mesa, cliente, estado, total)
-     VALUES ($1, $2, 'abierto', $3)
+     VALUES ($1, $2, 'PENDIENTE', $3)
      RETURNING *`,
     [mesa, cliente, total]
   );
@@ -149,6 +184,26 @@ export async function listar(mesa?: string): Promise<Pedido[]> {
   return rows;
 }
 
+/** Lista la cola activa, con filtros parametrizados y orden de creación. */
+export async function listarCola(
+  estado?: (typeof estadosActivos)[number],
+  mesa?: string,
+): Promise<Pedido[]> {
+  const parametros: unknown[] = [estado ? [estado] : estadosActivos];
+  const condiciones = ['estado = ANY($1::text[])'];
+  if (mesa !== undefined) {
+    parametros.push(mesa);
+    condiciones.push(`mesa = $${parametros.length}`);
+  }
+  const { rows } = await db.query<Pedido>(
+    `SELECT * FROM pedidos
+      WHERE ${condiciones.join(' AND ')}
+      ORDER BY creado_en ASC, id ASC`,
+    parametros,
+  );
+  return rows;
+}
+
 /** Devuelve un pedido con sus items. */
 export async function obtenerConItems(id: Id): Promise<PedidoConItems | null> {
   const { rows: pedidos } = await db.query<Pedido>(
@@ -169,11 +224,48 @@ export async function obtenerConItems(id: Id): Promise<PedidoConItems | null> {
   return { ...pedido, items };
 }
 
-/** Cambia el estado de un pedido. */
-export async function cambiarEstado(id: Id, estado: string): Promise<Pedido | null> {
-  const { rows } = await db.query<Pedido>(
-    'UPDATE pedidos SET estado = $1 WHERE id = $2 RETURNING *',
-    [estado, id]
-  );
-  return rows[0] || null;
+/** Cambia el estado bajo bloqueo de fila para serializar transiciones concurrentes. */
+export async function cambiarEstado(
+  id: Id,
+  estado: string,
+): Promise<Pedido | null> {
+  if (!esEstadoPedido(estado)) {
+    throw new TransicionEstadoInvalidaError('desconocido', estado);
+  }
+
+  const cliente = await db.pool.connect();
+  let transaccionAbierta = false;
+  try {
+    await cliente.query('BEGIN');
+    transaccionAbierta = true;
+    const { rows: pedidos } = await cliente.query<Pedido>(
+      'SELECT * FROM pedidos WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    const pedido = pedidos[0];
+    if (!pedido) {
+      await cliente.query('COMMIT');
+      transaccionAbierta = false;
+      return null;
+    }
+    if (!esEstadoPedido(pedido.estado)) {
+      throw new Error(`Estado persistido desconocido para el pedido ${pedido.id}.`);
+    }
+    if (!transicionesPermitidas[pedido.estado].includes(estado)) {
+      throw new TransicionEstadoInvalidaError(pedido.estado, estado);
+    }
+
+    const { rows } = await cliente.query<Pedido>(
+      'UPDATE pedidos SET estado = $1 WHERE id = $2 RETURNING *',
+      [estado, id],
+    );
+    await cliente.query('COMMIT');
+    transaccionAbierta = false;
+    return rows[0] ?? null;
+  } catch (error) {
+    if (transaccionAbierta) await cliente.query('ROLLBACK');
+    throw error;
+  } finally {
+    cliente.release();
+  }
 }

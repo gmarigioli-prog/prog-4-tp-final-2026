@@ -2,11 +2,29 @@ import type { NextFunction, Request, Response } from "express";
 import {
   getOperationAST,
   parse,
+  GraphQLError,
   type DocumentNode,
   type FragmentDefinitionNode,
   type SelectionNode,
 } from "graphql";
 import { leerCookies, obtenerSesion } from "../middleware/sesion";
+import type { Contexto } from "./contexto";
+import type { Rol } from "../tipos";
+
+const rolesPersonal: ReadonlySet<Rol> = new Set(["admin", "barista", "mozo"]);
+
+export function requerirPersonal(contexto: Contexto): void {
+  if (!contexto.usuario) {
+    throw new GraphQLError("Necesitás iniciar sesión.", {
+      extensions: { code: "UNAUTHENTICATED", http: { status: 401 } },
+    });
+  }
+  if (!rolesPersonal.has(contexto.usuario.rol)) {
+    throw new GraphQLError("No tenés permiso para operar la cola.", {
+      extensions: { code: "FORBIDDEN", http: { status: 403 } },
+    });
+  }
+}
 
 function obtenerCampos(
   cuerpo: unknown,
