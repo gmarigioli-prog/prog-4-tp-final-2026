@@ -41,11 +41,7 @@ describe("Resolvers de catálogo", () => {
       contexto,
     );
 
-    expect(catalogo.listar).toHaveBeenCalledWith({
-      tipo: "espresso",
-      variedad: "Brasil",
-      q: "Pocillo",
-    });
+    expect(catalogo.listar).toHaveBeenCalledWith({ tipo: "espresso", variedad: "Brasil", q: "Pocillo" }, 50);
     expect(resultado[0].precio).toBe(5020);
   });
 
