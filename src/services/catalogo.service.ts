@@ -32,12 +32,15 @@ type Id = number | string;
  */
 
 /** Lista productos aplicando los filtros del menú. */
-export async function listar(filtros: FiltrosCatalogo = {}): Promise<ProductoConPrecio[]> {
+export async function listar(
+  filtros: FiltrosCatalogo = {},
+  limite?: number,
+): Promise<ProductoConPrecio[]> {
   const { tipo, variedad, q } = filtros;
 
   // Inyección SQL corregida: consultas parametrizadas.
   let sql = 'SELECT * FROM productos WHERE activo = true';
-  const params: string[] = [];
+  const params: unknown[] = [];
   if (tipo) {
     params.push(tipo);
     sql += ` AND tipo = $${params.length}`;
@@ -51,6 +54,10 @@ export async function listar(filtros: FiltrosCatalogo = {}): Promise<ProductoCon
     sql += ` AND (nombre ILIKE $${params.length} OR descripcion ILIKE $${params.length})`;
   }
   sql += ' ORDER BY tipo, variedad NULLS FIRST, id';
+  if (limite !== undefined) {
+    params.push(limite);
+    sql += ` LIMIT $${params.length}`;
+  }
 
   const { rows } = await db.query<Producto>(sql, params);
 

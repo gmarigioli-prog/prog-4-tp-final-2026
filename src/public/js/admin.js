@@ -46,13 +46,48 @@
     });
   }
 
-  function apiConTokenCsrf(url, opciones) {
-    return api("/csrf-token").then(function (csrf) {
-      var token = csrf.data && (csrf.data.token || csrf.data.csrfToken);
-      var headers = Object.assign({}, opciones.headers || {});
-      if (token) headers["X-CSRF-Token"] = token;
-      return api(url, Object.assign({}, opciones, { headers: headers }));
+  function leerCookie(nombre) {
+    var prefijo = nombre + "=";
+    var cookies = document.cookie.split(";");
+    for (var i = 0; i < cookies.length; i++) {
+      var cookie = cookies[i].trim();
+      if (cookie.indexOf(prefijo) === 0) {
+        return decodeURIComponent(cookie.substring(prefijo.length));
+      }
+    }
+    return "";
+  }
+
+  function solicitudGraphql(consulta, variables, protegida) {
+    var encabezados = { "Content-Type": "application/json" };
+    if (protegida) encabezados["X-CSRF-Token"] = leerCookie("csrf");
+    return fetch("/graphql", {
+      method: "POST",
+      headers: encabezados,
+      body: JSON.stringify({ query: consulta, variables: variables || {} }),
+    }).then(function (res) {
+      return res.json().then(function (datos) {
+        return {
+          ok: res.ok && !datos.errors,
+          status: res.status,
+          data: datos.data || {},
+          errors: datos.errors || [],
+        };
+      });
     });
+  }
+
+  function mensajeGraphql(resp) {
+    return resp.errors && resp.errors.length
+      ? resp.errors[0].message
+      : "error desconocido";
+  }
+
+  function apiConTokenCsrf(url, opciones) {
+    var token = leerCookie("csrf");
+    var headers = Object.assign({}, opciones.headers || {});
+    if (token) headers["X-CSRF-Token"] = token;
+    return api(url, Object.assign({}, opciones, { headers: headers }));
   }
 
   function postJSON(url, cuerpo) {
@@ -94,26 +129,33 @@
     var caja = $("#login-feedback");
     caja.className = "form-feedback";
 
-    postJSON("/auth/login", {
-      username: $("#login-usuario").value,
-      password: $("#login-password").value,
-    }).then(function (resp) {
+    solicitudGraphql(
+      "mutation Login($username: String, $password: String) { login(username: $username, password: $password) { id username rol nombre } }",
+      {
+        username: $("#login-usuario").value,
+        password: $("#login-password").value,
+      },
+      false,
+    ).then(function (resp) {
       if (!resp.ok) {
         feedback(
           caja,
-          "No pudimos iniciar sesión: " +
-            (resp.data.error || "error desconocido"),
+          "No pudimos iniciar sesión: " + mensajeGraphql(resp),
           false,
         );
         return;
       }
-      usuario = resp.data.usuario;
+      usuario = resp.data.login;
       mostrarPanel();
     });
   }
 
   function cerrarSesion() {
-    postJSON("/auth/logout", {}).then(function () {
+    solicitudGraphql("mutation { logout }", {}, true).then(function (resp) {
+      if (!resp.ok) {
+        alert("No se pudo cerrar la sesión: " + mensajeGraphql(resp));
+        return;
+      }
       usuario = null;
       $("#vista-login").hidden = false;
       $("#vista-panel").hidden = true;
@@ -184,11 +226,11 @@
     var tabla = document.createDocumentFragment();
     var encabezado = document.createElement("thead");
     var filaEncabezado = document.createElement("tr");
-    ["#", "Mesa", "Cliente", "Estado", "Total", "Fecha"]
+    ["#", "Mesa", "Cliente", "Contenido", "Estado", "Total", "Fecha"]
       .concat(conAcciones ? ["Acciones"] : [])
       .forEach(function (titulo, indice) {
         filaEncabezado.appendChild(
-          crearElemento("th", indice === 4 ? "num" : "", titulo),
+          crearElemento("th", indice === 5 ? "num" : "", titulo),
         );
       });
     encabezado.appendChild(filaEncabezado);
@@ -198,7 +240,7 @@
     if (!filas || filas.length === 0) {
       var filaVacia = document.createElement("tr");
       var celdaVacia = crearElemento("td", "empty", "No hay pedidos.");
-      celdaVacia.colSpan = conAcciones ? 7 : 6;
+      celdaVacia.colSpan = conAcciones ? 8 : 7;
       filaVacia.appendChild(celdaVacia);
       cuerpo.appendChild(filaVacia);
       tabla.appendChild(cuerpo);
@@ -210,23 +252,50 @@
       fila.appendChild(crearElemento("td", "", p.id));
       fila.appendChild(crearElemento("td", "", p.mesa));
       fila.appendChild(crearElemento("td", "", p.cliente));
-      var estado = crearElemento("span", "badge badge-" + p.estado, p.estado);
+      var contenido = (p.items || [])
+        .map(function (item) {
+          return item.cantidad + " × " + item.producto.nombre;
+        })
+        .join(", ");
+      fila.appendChild(crearElemento("td", "", contenido));
+      var etiquetasEstado = {
+        PENDIENTE: ["abierto", "Pendiente"],
+        EN_PREPARACION: ["preparando", "En preparación"],
+        LISTO: ["listo", "Listo"],
+        ENTREGADO: ["entregado", "Entregado"],
+        CANCELADO: ["cancelado", "Cancelado"],
+      };
+      var estadoActual = etiquetasEstado[p.estado] || ["", p.estado];
+      var estado = crearElemento(
+        "span",
+        "badge badge-" + estadoActual[0],
+        estadoActual[1],
+      );
       var celdaEstado = document.createElement("td");
       celdaEstado.appendChild(estado);
       fila.appendChild(celdaEstado);
       fila.appendChild(crearElemento("td", "num", money(p.total)));
       fila.appendChild(
-        crearElemento("td", "", new Date(p.creado_en).toLocaleString("es-AR")),
+        crearElemento("td", "", new Date(p.creadoEn).toLocaleString("es-AR")),
       );
       if (conAcciones) {
         var celdaAcciones = document.createElement("td");
         var select = crearElemento("select", "sel-estado");
         select.setAttribute("data-pedido", p.id);
-        ["abierto", "preparando", "listo", "entregado"].forEach(
+        var transiciones = {
+          PENDIENTE: ["EN_PREPARACION", "CANCELADO"],
+          EN_PREPARACION: ["LISTO"],
+          LISTO: ["ENTREGADO"],
+        };
+        var opcionInicial = crearElemento("option", "", "Cambiar estado…");
+        opcionInicial.value = "";
+        opcionInicial.selected = true;
+        select.appendChild(opcionInicial);
+        (transiciones[p.estado] || []).forEach(
           function (opcion) {
-            var elementoOpcion = crearElemento("option", "", opcion);
+            var estadoOpcion = etiquetasEstado[opcion] || ["", opcion];
+            var elementoOpcion = crearElemento("option", "", estadoOpcion[1]);
             elementoOpcion.value = opcion;
-            elementoOpcion.selected = opcion === p.estado;
             select.appendChild(elementoOpcion);
           },
         );
@@ -241,11 +310,24 @@
   }
 
   function cargarPedidos() {
-    api("/pedidos").then(function (resp) {
+    solicitudGraphql(
+      `query {
+        pedidos {
+          id mesa cliente estado total creadoEn
+          items { cantidad producto { nombre } }
+        }
+      }`,
+      {},
+      false,
+    ).then(function (resp) {
+      if (!resp.ok) {
+        alert("No se pudieron cargar los pedidos: " + mensajeGraphql(resp));
+        return;
+      }
       var pedidos = resp.data.pedidos || [];
       $("#tabla-pedidos").replaceChildren(tablaPedidos(pedidos, true));
       $("#tabla-ultimos").replaceChildren(
-        tablaPedidos(pedidos.slice(0, 5), false),
+        tablaPedidos(pedidos.slice(-5), false),
       );
     });
   }
@@ -253,13 +335,18 @@
   function cambiarEstado(evento) {
     var select = evento.target.closest(".sel-estado");
     if (!select) return;
+    if (!select.value) return;
     var id = select.getAttribute("data-pedido");
-    patchJSON("/pedidos/" + id + "/estado", { estado: select.value }).then(
+    solicitudGraphql(
+      `mutation CambiarEstadoPedido($id: ID!, $estado: String!) {
+        cambiarEstadoPedido(id: $id, estado: $estado) { id estado }
+      }`,
+      { id: id, estado: select.value },
+      true,
+    ).then(
       function (resp) {
         if (!resp.ok) {
-          alert(
-            "No se pudo cambiar el estado: " + (resp.data.error || "error"),
-          );
+          alert("No se pudo cambiar el estado: " + mensajeGraphql(resp));
         }
         cargarPedidos();
       },
@@ -615,12 +702,14 @@
     $("#btn-diagnostico").addEventListener("click", verDiagnostico);
 
     // ¿Ya hay sesión?
-    api("/auth/yo").then(function (resp) {
+    solicitudGraphql("query { yo { id username rol nombre } }", {}, false).then(
+      function (resp) {
       if (resp.ok) {
-        usuario = resp.data.usuario;
+        usuario = resp.data.yo;
         mostrarPanel();
       }
-    });
+      },
+    );
   }
 
   if (document.readyState === "loading") {

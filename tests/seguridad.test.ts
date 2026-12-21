@@ -26,7 +26,7 @@
  * =============================================================================
  */
 
-import { test, before, after, describe } from 'node:test';
+import { test, beforeAll as before, afterAll as after, describe } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import fs from 'fs';
@@ -98,28 +98,18 @@ function unirCookies(a?: string, b?: string): string {
 }
 
 /**
- * Busca el token anti-CSRF en las rutas habituales o en un input hidden.
+ * Lee el token anti-CSRF de la cookie entregada al servir la página.
  * Devuelve { token, cookies } o null.
  */
 async function obtenerTokenCsrf(http: ClienteGet): Promise<InfoCsrf | null> {
-  const rutas = ['/api/csrf-token', '/api/auth/csrf-token', '/api/auth/csrf', '/api/csrf'];
-  for (const ruta of rutas) {
-    try {
-      const res = await http.get(ruta);
-      if (res.status === 200 && res.body) {
-        const token = res.body.token || res.body.csrfToken;
-        if (token) return { token, cookies: cookiesDe(res) };
-      }
-    } catch (err) { /* esa ruta no existe */ }
-  }
-  for (const pagina of ['/', '/admin.html']) {
-    try {
-      const res = await http.get(pagina);
-      const m = /name="_csrf"\s+value="([^"]+)"/.exec(res.text || '');
-      if (m) return { token: m[1], cookies: '' };
-    } catch (err) { /* sin formularios renderizados en el server */ }
-  }
-  return null;
+  const res = await http.get('/');
+  const cookies = cookiesDe(res);
+  const cookie = cookies.split('; ').find((valor) => valor.startsWith('csrf='));
+  if (!cookie) return null;
+  return {
+    token: decodeURIComponent(cookie.slice('csrf='.length)),
+    cookies,
+  };
 }
 
 /** Extrae el valor de la cookie `sid` de una cabecera Set-Cookie cruda. */

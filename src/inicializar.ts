@@ -10,6 +10,55 @@ interface UsuarioInicial {
   nombre: string;
 }
 
+const estadosHistoricos = ['abierto', 'preparando', 'listo', 'entregado'];
+const estadosCanonicos = [
+  'PENDIENTE',
+  'EN_PREPARACION',
+  'LISTO',
+  'ENTREGADO',
+  'CANCELADO',
+];
+
+export async function migrarEstadosPedidos(): Promise<void> {
+  const cliente = await db.pool.connect();
+  let transaccionAbierta = false;
+  try {
+    await cliente.query('BEGIN');
+    transaccionAbierta = true;
+    await cliente.query(
+      `UPDATE pedidos
+          SET estado = CASE estado
+            WHEN 'abierto' THEN 'PENDIENTE'
+            WHEN 'preparando' THEN 'EN_PREPARACION'
+            WHEN 'listo' THEN 'LISTO'
+            WHEN 'entregado' THEN 'ENTREGADO'
+          END
+        WHERE estado = ANY($1::text[])`,
+      [estadosHistoricos],
+    );
+    const { rows } = await cliente.query<{ estado: string }>(
+      `SELECT DISTINCT estado
+         FROM pedidos
+        WHERE NOT (estado = ANY($1::text[]))`,
+      [estadosCanonicos],
+    );
+    if (rows.length > 0) {
+      const estados = rows.map((fila) => fila.estado).join(', ');
+      throw new Error(`Estados de pedido desconocidos: ${estados}.`);
+    }
+    await cliente.query(
+      "ALTER TABLE pedidos ALTER COLUMN estado SET DEFAULT 'PENDIENTE'",
+    );
+    await cliente.query('COMMIT');
+    transaccionAbierta = false;
+  } catch (error) {
+    if (transaccionAbierta) await cliente.query('ROLLBACK');
+    throw error;
+  } finally {
+    cliente.release();
+  }
+}
+
 /**
  * Carga los datos iniciales (usuarios y catálogo) si la base está vacía.
  *
@@ -53,6 +102,8 @@ export const USUARIOS_INICIALES: UsuarioInicial[] = [
 ];
 
 export async function inicializarBase(): Promise<void> {
+  await migrarEstadosPedidos();
+
   // --- Usuarios -------------------------------------------------------------
   for (const usuario of USUARIOS_INICIALES) {
     const passwordHash = await bcrypt.hash(usuario.password, 10);

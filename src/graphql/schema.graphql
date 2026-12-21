@@ -1,0 +1,101 @@
+type Query {
+  productos(filtro: FiltroProductos, limite: Int): [Producto!]!
+  producto(id: ID!): Producto
+  variedades: [String!]!
+  pedidos(estado: String, mesa: String, limite: Int): [Pedido!]!
+  pedido(id: ID!): PedidoSeguimiento
+  resenas(limite: Int): [Resena!]!
+  yo: Usuario!
+}
+
+type Mutation {
+  login(username: String, password: String): Usuario!
+  logout: String!
+  crearPedido(
+    mesa: String
+    cliente: String
+    items: [ItemPedidoInput!]
+  ): PedidoConItems!
+  cambiarEstadoPedido(id: ID!, estado: String!): Pedido!
+  crearResena(
+    autor: String
+    texto: String
+    calificacion: Int
+  ): Resena!
+}
+
+input FiltroProductos {
+  tipo: String
+  variedad: String
+  texto: String
+}
+
+input ItemPedidoInput {
+  productoId: ID
+  cantidad: Int
+}
+
+type Producto {
+  id: ID!
+  nombre: String!
+  tipo: String!
+  variedad: String
+  tamano: String
+  gramos: Int
+  precio: Float!
+  precioBase: Float!
+  precioPorGramo: Float!
+  descripcion: String!
+  activo: Boolean!
+}
+
+type Pedido {
+  id: ID!
+  mesa: String
+  cliente: String
+  estado: String!
+  total: Float!
+  creadoEn: String!
+  items: [PedidoItem!]!
+}
+
+type PedidoConItems {
+  id: ID!
+  mesa: String
+  cliente: String
+  estado: String!
+  total: Float!
+  creadoEn: String!
+  items: [PedidoItem!]!
+}
+
+type PedidoSeguimiento {
+  id: ID!
+  estado: String!
+  total: Float!
+  creadoEn: String!
+  items: [PedidoItem!]!
+}
+
+type PedidoItem {
+  id: ID!
+  cantidad: Int!
+  precioUnitario: Float!
+  subtotal: Float!
+  producto: Producto!
+}
+
+type Resena {
+  id: ID!
+  autor: String
+  texto: String
+  calificacion: Int
+  creadoEn: String!
+}
+
+type Usuario {
+  id: ID!
+  username: String!
+  rol: String!
+  nombre: String
+}

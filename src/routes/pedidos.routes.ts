@@ -1,7 +1,9 @@
-import express from 'express';
-import * as pedidos from '../services/pedidos.service';
+import express from "express";
+import * as pedidos from "../services/pedidos.service";
+import { validarIdRuta } from "../validacion";
 
 const router = express.Router();
+router.param("id", validarIdRuta);
 
 /**
  * POST /api/pedidos
@@ -15,7 +17,7 @@ const router = express.Router();
  *    `cantidad`, `mesa`, `cliente` ni de la lista de items.
  *  - No requiere autenticación ni rol.
  */
-router.post('/', async (req, res, next) => {
+router.post("/", async (req, res, next) => {
   try {
     const { mesa, cliente, items } = req.body || {};
     const pedido = await pedidos.crear({ mesa, cliente, items });
@@ -33,9 +35,11 @@ router.post('/', async (req, res, next) => {
  * FALLA — Autorización: cualquier visitante puede ver los pedidos de TODAS
  * las mesas (los datos de los clientes de los demás).
  */
-router.get('/', async (req, res, next) => {
+router.get("/", async (req, res, next) => {
   try {
-    res.json({ pedidos: await pedidos.listar(req.query.mesa as string | undefined) });
+    res.json({
+      pedidos: await pedidos.listar(req.query.mesa as string | undefined),
+    });
   } catch (err) {
     next(err);
   }
@@ -45,11 +49,11 @@ router.get('/', async (req, res, next) => {
  * GET /api/pedidos/:id
  * FALLA — IDOR: no se verifica que el pedido pertenezca al usuario que pregunta.
  */
-router.get('/:id', async (req, res, next) => {
+router.get("/:id", async (req, res, next) => {
   try {
     const pedido = await pedidos.obtenerConItems(req.params.id);
     if (!pedido) {
-      return res.status(404).json({ error: 'Pedido no encontrado.' });
+      return res.status(404).json({ error: "Pedido no encontrado." });
     }
     res.json(pedido);
   } catch (err) {
@@ -58,14 +62,14 @@ router.get('/:id', async (req, res, next) => {
 });
 
 /** PATCH /api/pedidos/:id/estado */
-router.patch('/:id/estado', async (req, res, next) => {
+router.patch("/:id/estado", async (req, res, next) => {
   try {
     const { estado } = req.body || {};
     // FALLA: no se valida el valor de `estado` (cualquier texto se acepta)
     // ni se comprueba el rol del que modifica el pedido.
     const pedido = await pedidos.cambiarEstado(req.params.id, estado);
     if (!pedido) {
-      return res.status(404).json({ error: 'Pedido no encontrado.' });
+      return res.status(404).json({ error: "Pedido no encontrado." });
     }
     res.json(pedido);
   } catch (err) {

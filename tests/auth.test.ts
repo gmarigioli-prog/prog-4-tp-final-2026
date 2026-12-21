@@ -1,12 +1,12 @@
-import { test, before, describe } from 'node:test';
-import assert from 'node:assert/strict';
+import { test, beforeAll as before, describe } from "vitest";
+import assert from "node:assert/strict";
 import {
   agente,
   prepararBase,
-  login,
   crearUsuarioDePrueba,
-  postConToken,
-} from './helpers';
+  solicitudGraphql,
+  tokenCsrf,
+} from "./helpers";
 
 /**
  * Tests de autenticación.
@@ -16,55 +16,132 @@ import {
  * strengthen) las credenciales de ejemplo sin romper la suite.
  */
 
-describe('Autenticación', () => {
+describe("Autenticación", () => {
   before(async () => {
     await prepararBase();
   });
 
-  test('el login con credenciales válidas devuelve la sesión', async () => {
-    await crearUsuarioDePrueba('func_admin', 'Clave_Funcional_2024!', 'admin');
-    const res = await login(agente(), 'func_admin', 'Clave_Funcional_2024!');
+  test("el login con credenciales válidas devuelve la sesión", async () => {
+    await crearUsuarioDePrueba("func_admin", "Clave_Funcional_2024!", "admin");
+    const res = await solicitudGraphql(
+      agente(),
+      'mutation { login(username: "func_admin", password: "Clave_Funcional_2024!") { username rol } }',
+    );
 
     assert.equal(res.status, 200);
-    assert.equal(res.body.usuario.username, 'func_admin');
-    assert.equal(res.body.usuario.rol, 'admin');
+    assert.equal(res.body.data.login.username, "func_admin");
+    assert.equal(res.body.data.login.rol, "admin");
   });
 
-  test('GET /api/auth/yo devuelve el usuario de la sesión', async () => {
-    await crearUsuarioDePrueba('func_barista', 'Clave_Funcional_2024!', 'barista');
+  test("Query.yo devuelve el usuario de la sesión", async () => {
+    await crearUsuarioDePrueba(
+      "func_barista",
+      "Clave_Funcional_2024!",
+      "barista",
+    );
 
     const http = agente();
-    await login(http, 'func_barista', 'Clave_Funcional_2024!');
+    await solicitudGraphql(
+      http,
+      'mutation { login(username: "func_barista", password: "Clave_Funcional_2024!") { username } }',
+    );
 
-    const res = await http.get('/api/auth/yo');
+    const res = await solicitudGraphql(http, "query { yo { username rol } }");
     assert.equal(res.status, 200);
-    assert.equal(res.body.usuario.username, 'func_barista');
-    assert.equal(res.body.usuario.rol, 'barista');
+    assert.equal(res.body.data.yo.username, "func_barista");
+    assert.equal(res.body.data.yo.rol, "barista");
   });
 
-  test('un password incorrecto es rechazado', async () => {
-    await crearUsuarioDePrueba('func_mal', 'Clave_Funcional_2024!', 'barista');
-    const res = await login(agente(), 'func_mal', 'contraseña-equivocada');
+  test("un password incorrecto es rechazado", async () => {
+    await crearUsuarioDePrueba("func_mal", "Clave_Funcional_2024!", "barista");
+    const res = await solicitudGraphql(
+      agente(),
+      'mutation { login(username: "func_mal", password: "contraseña-equivocada") { username } }',
+    );
     assert.equal(res.status, 401);
+    assert.equal(
+      res.body.errors?.[0]?.message,
+      "Usuario o contraseña incorrectos.",
+    );
   });
 
-  test('un usuario inexistente es rechazado', async () => {
-    const res = await login(agente(), 'usuario-fantasma', 'loquesea');
+  test("un usuario inexistente es rechazado", async () => {
+    const res = await solicitudGraphql(
+      agente(),
+      'mutation { login(username: "usuario-fantasma", password: "loquesea") { username } }',
+    );
     assert.equal(res.status, 401);
+    assert.equal(
+      res.body.errors?.[0]?.message,
+      "Usuario o contraseña incorrectos.",
+    );
   });
 
-  test('sin sesión, /api/auth/yo responde 401', async () => {
-    const res = await agente().get('/api/auth/yo');
+  test("Mutation.login crea sesión para el flujo público de reseñas", async () => {
+    await crearUsuarioDePrueba(
+      "publico_login",
+      "Clave_Publica_2026!",
+      "cliente",
+    );
+    const http = agente();
+    const res = await solicitudGraphql(
+      http,
+      "mutation Login($username: String, $password: String) { login(username: $username, password: $password) { id username rol nombre } }",
+      { username: "publico_login", password: "Clave_Publica_2026!" },
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.login.username, "publico_login");
+    const cookies = res.headers["set-cookie"];
+    assert.ok(
+      Array.isArray(cookies) &&
+        cookies.some((cookie) => cookie.startsWith("sid=")),
+    );
+    assert.ok(
+      Array.isArray(cookies) &&
+        cookies.some((cookie) => cookie.startsWith("csrf=")),
+    );
+  });
+
+  test("Mutation.login devuelve BAD_USER_INPUT para entradas Zod inválidas", async () => {
+    const res = await solicitudGraphql(
+      agente(),
+      "mutation Login($username: String, $password: String) { login(username: $username, password: $password) { id } }",
+      { username: "", password: "" },
+    );
+
+    assert.equal(res.body.errors?.[0]?.extensions?.code, "BAD_USER_INPUT");
+  });
+
+  test("sin sesión, Query.yo responde 401", async () => {
+    const res = await solicitudGraphql(agente(), "query { yo { username } }");
     assert.equal(res.status, 401);
+    assert.equal(res.body.errors?.[0]?.extensions?.code, "UNAUTHENTICATED");
   });
 
-  test('el logout responde 200', async () => {
-    await crearUsuarioDePrueba('func_logout', 'Clave_Funcional_2024!', 'mozo');
+  test("Mutation.logout invalida la sesión", async () => {
+    await crearUsuarioDePrueba("func_logout", "Clave_Funcional_2024!", "mozo");
 
     const http = agente();
-    await login(http, 'func_logout', 'Clave_Funcional_2024!');
+    await solicitudGraphql(
+      http,
+      'mutation { login(username: "func_logout", password: "Clave_Funcional_2024!") { username } }',
+    );
 
-    const res = await postConToken(http, '/api/auth/logout', {});
+    const sinToken = await solicitudGraphql(http, "mutation { logout }");
+    assert.equal(sinToken.status, 403);
+
+    const csrf = await tokenCsrf(http);
+
+    const res = await solicitudGraphql(
+      http,
+      "mutation { logout }",
+      undefined,
+      csrf ?? undefined,
+    );
     assert.equal(res.status, 200);
+    assert.equal(res.body.data.logout, "Sesión cerrada.");
+    const identidad = await solicitudGraphql(http, "query { yo { username } }");
+    assert.equal(identidad.status, 401);
   });
 });
