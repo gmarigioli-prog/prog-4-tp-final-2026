@@ -1,67 +1,9 @@
-# Uso de IA en el desarrollo
 
-## Flujo de trabajo SDD-TDD
-
-El equipo usa agentes de código como apoyo para analizar, diseñar, implementar y revisar cambios. La especificación y las decisiones del equipo son la fuente de verdad: el agente no debe implementar comportamientos que no estén acordados.
-
-1. **Especificar:** con Spec-Kit, crear o actualizar `specs/NNN-nombre/spec.md` con alcance, requisitos y criterios de aceptación.
-2. **Aclarar y planificar:** resolver ambigüedades y documentar arquitectura, contratos y riesgos en `plan.md`.
-3. **Desglosar:** definir tareas pequeñas y ordenadas en `tasks.md`, vinculadas con los requisitos.
-4. **Aplicar TDD:** escribir una prueba que falle para el comportamiento especificado, confirmar el rojo y luego implementar el cambio mínimo hasta obtener verde. No cambiar una prueba solo para hacerla pasar; si contradice el comportamiento acordado, actualizar primero la especificación.
-5. **Revisar y verificar:** revisar personalmente el diff y los riesgos; ejecutar las pruebas y verificaciones relevantes. Confirmar que no se hayan incorporado cambios fuera del alcance.
-6. **Registrar:** mantener el orden de commits `spec:` -> `test:` (rojo) -> `feat:` (verde), y completar las entradas de desvíos de esta página cuando corresponda.
-
-## Registro de errores y desvíos
-
-Completar una entrada por cada error o desvío detectado durante el desarrollo. Las siguientes filas son plantillas: no representan incidentes ya ocurridos.
-
-| Registro | Estado | Contexto |
-| --- | --- | --- |
-| 1 | Pendiente de completar | Plantilla 1 |
-| 2 | Pendiente de completar | Plantilla 2 |
-| 3 | Pendiente de completar | Plantilla 3 |
-| 4 | Pendiente de completar | Plantilla 4 |
-| 5 | Pendiente de completar | Plantilla 5 |
-
-### Registro 1
-
-- **Contexto:** [funcionalidad, tarea o etapa]
-- **Qué ocurrió:** [error o desvío observado]
-- **Cómo se detectó:** [prueba, revisión, ejecución o feedback]
-- **Cómo se corrigió:** [cambio aplicado y verificación]
-
-### Registro 2
-
-- **Contexto:** [funcionalidad, tarea o etapa]
-- **Qué ocurrió:** [error o desvío observado]
-- **Cómo se detectó:** [prueba, revisión, ejecución o feedback]
-- **Cómo se corrigió:** [cambio aplicado y verificación]
-
-### Registro 3
-
-- **Contexto:** [funcionalidad, tarea o etapa]
-- **Qué ocurrió:** [error o desvío observado]
-- **Cómo se detectó:** [prueba, revisión, ejecución o feedback]
-- **Cómo se corrigió:** [cambio aplicado y verificación]
-
-### Registro 4
-
-- **Contexto:** [funcionalidad, tarea o etapa]
-- **Qué ocurrió:** [error o desvío observado]
-- **Cómo se detectó:** [prueba, revisión, ejecución o feedback]
-- **Cómo se corrigió:** [cambio aplicado y verificación]
-
-### Registro 5
-
-- **Contexto:** [funcionalidad, tarea o etapa]
-- **Qué ocurrió:** [error o desvío observado]
-- **Cómo se detectó:** [prueba, revisión, ejecución o feedback]
-- **Cómo se corrigió:** [cambio aplicado y verificación]
-
-## Logs de sesiones
-
-Enlazar aquí los tres logs guardados en `docs/sesiones/`. Las rutas son marcadores para completar cuando los archivos de sesión estén disponibles; esos logs no se crean desde este documento.
-
-- [Log de sesión 1](docs/sesiones/sesion-01.md) — pendiente de enlazar al archivo definitivo.
-- [Log de sesión 2](docs/sesiones/sesion-02.md) — pendiente de enlazar al archivo definitivo.
-- [Log de sesión 3](docs/sesiones/sesion-03.md) — pendiente de enlazar al archivo definitivo.
+### Entrada 1 — Implementación y verificación de US2 (T031–T037: autenticación GraphQL)
+* **Qué se le pidió al agente:** Ejecutar únicamente las tareas `T031` a `T037` de `specs/002-migracion-graphql/tasks.md` siguiendo SDD-TDD: ajustar pruebas de `login`/`logout`/`yo`, validar sesión expirada y permisos de roles, regenerar tipos con Codegen y verificar sin tocar `src/middleware/sesion.ts`.
+* **Qué devolvió:** Actualizó `tests/auth.test.ts`, `tests/resolutores/usuario.test.ts` y `e2e/panel-administracion.spec.ts`, corrió `npm run codegen` y `npm run typecheck`, y marcó `T031`–`T037` en `tasks.md`.
+* **Qué estaba mal / falló en el camino:**
+  1. En `tests/resolutores/usuario.test.ts`, el agente construyó el `contexto` antes de insertar la sesión en memoria, provocando un fallo artificial en el test de rol no administrativo.
+  2. El test E2E de Playwright falló inicialmente porque reutilizaba un servidor viejo en el puerto `8080` que respondía `404` en `/graphql`.
+* **Cómo se detectó:** Al ejecutar las suites aisladas de Vitest (`tests/resolutores/usuario.test.ts`) y Playwright (`e2e/panel-administracion.spec.ts`).
+* **Cómo se corrigió:** Se ajustó el orden del fixture en `usuario.test.ts` (insertando la sesión antes de crear el contexto) y se corrió Playwright aislado en el puerto `8081` (`APP_PORT=8081`). Verificación final: `npm run codegen` OK, `npm run typecheck` OK, **20/20** tests de autenticación en verde y **2/2** E2E del panel en verde.
