@@ -23,3 +23,21 @@ test("el panel inicia y cierra sesión mediante GraphQL", async ({ page }) => {
     expect.arrayContaining(["login", "yo", "logout"]),
   );
 });
+
+test("un rol no administrativo no accede a recursos del panel", async ({
+  page,
+}) => {
+  await page.goto("/admin.html");
+  await page.locator("#login-usuario").fill("barista");
+  await page.locator("#login-password").fill("cafe123");
+
+  const respuestaUsuarios = page.waitForResponse(
+    (respuesta) =>
+      respuesta.url().endsWith("/api/admin/usuarios") &&
+      respuesta.request().method() === "GET",
+  );
+  await page.locator("#form-login button[type=submit]").click();
+
+  await expect(page.locator("#vista-panel")).toBeVisible();
+  expect((await respuestaUsuarios).status()).toBe(403);
+});

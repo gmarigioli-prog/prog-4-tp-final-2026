@@ -22,12 +22,8 @@ services:
     environment:
       POSTGRES_DB: origen
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      DB_PASSWORD: postgres
-      # VULNERABILIDAD (configuración): se usa una contraseña trivial y la base
-      # de datos acepta conexiones desde cualquier origen ("trust"), sin
-      # contraseña ni cifrado. Corregir → md5/scram-sha-256 + contraseña robusta.
-      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en el entorno}"
+      DB_PASSWORD: "${DB_PASSWORD:?Definí DB_PASSWORD en el entorno}"
     volumes:
       - datos_origen:/var/lib/postgresql/data
       - ./docker/initdb:/docker-entrypoint-initdb.d:ro
@@ -55,7 +51,8 @@ services:
       DB_PORT: 5432
       DB_NAME: origen
       DB_USER: origen_app
-      DB_PASSWORD: postgres
+      DB_PASSWORD: "${DB_PASSWORD:?Definí DB_PASSWORD en el entorno}"
+      SESSION_SECRET: "${SESSION_SECRET:?Definí SESSION_SECRET en el entorno}"
       UPLOADS_DIR: /app/uploads
       # Puerto publicado en el host, sólo para los mensajes de arranque.
       APP_PORT: "${APP_PORT:-8080}"

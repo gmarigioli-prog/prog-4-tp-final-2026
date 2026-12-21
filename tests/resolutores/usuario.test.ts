@@ -62,6 +62,43 @@ describe("Validación de entrada de login", () => {
     expect(resolverYo({}, {}, autenticado)).toEqual(usuario);
   });
 
+  test("Query.yo rechaza y elimina una sesión expirada", () => {
+    sesiones.set(sid, {
+      usuario,
+      creadaEn: Date.now() - 120_000,
+      expiraEn: Date.now() - 60_000,
+      expiraAbsolutaEn: Date.now() + 60_000,
+      csrfToken: "token-test",
+    });
+    const contexto = crearContexto({
+      headers: { cookie: `sid=${sid}` },
+    } as Request);
+
+    expect(() => resolverYo({}, {}, contexto)).toThrowError(
+      expect.objectContaining({
+        extensions: { code: "UNAUTHENTICATED", http: { status: 401 } },
+      }),
+    );
+    expect(sesiones.has(sid)).toBe(false);
+  });
+
+  test("Query.yo permite la identidad de roles no administrativos", () => {
+    sesiones.set(sid, {
+      usuario: { ...usuario, rol: "cliente" },
+      creadaEn: Date.now(),
+      expiraEn: Date.now() + 60_000,
+      expiraAbsolutaEn: Date.now() + 60_000,
+      csrfToken: "token-test",
+    });
+    const contexto = crearContexto({
+      headers: { cookie: `sid=${sid}` },
+    } as Request);
+
+    const identidad = resolverYo({}, {}, contexto);
+    expect(identidad.rol).toBe("cliente");
+    expect(identidad).not.toHaveProperty("password");
+  });
+
   test("Mutation.logout invalida la sesión y limpia sus cookies", async () => {
     sesiones.set(sid, {
       usuario,
