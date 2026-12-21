@@ -41,8 +41,11 @@ Esperado:
   configurada para tests.
 - Supertest verifica `POST /graphql`, cookies `sid` y `csrf` con
   `SameSite=Lax`, `csrfPrevention` de Apollo, token doble para mutaciones
-  excepto `login`, límite de cuerpo de 1 MB, rechazo de batching, errores,
+  excepto `login`, límite de cuerpo de 100 KB, rechazo de batching, errores,
   autorización y las dos excepciones HTTP.
+- Las listas GraphQL de productos, pedidos y reseñas aplican un límite
+  predeterminado de 50 y máximo de 100; los campos de ítems/producto de pedidos
+  requieren rol de personal, mientras el seguimiento básico sigue público.
 - Las pruebas unitarias de mutación verifican esquemas Zod y `BAD_USER_INPUT`;
   reseñas requieren sesión, texto de 3–500 caracteres y puntuación entera de
   1–5; pedidos rechazan mesa o cliente ausentes o `null`.

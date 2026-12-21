@@ -133,18 +133,33 @@ describe("Protección CSRF de GraphQL", () => {
     expect(preflight.body.data.__typename).toBe("Query");
   });
 
-  test("rechaza batching y cuerpos que superan 1 MB", async () => {
+  test("rechaza batching", async () => {
     const batching = await agente()
       .post("/graphql")
       .set("Content-Type", "application/json")
       .send([{ query: "{ __typename }" }, { query: "{ __typename }" }]);
-    const exceso = await agente()
-      .post("/graphql")
-      .set("Content-Type", "application/json")
-      .send({ query: "{ __typename }", relleno: "x".repeat(1024 * 1024) });
 
     expect(batching.status).toBe(400);
-    expect(exceso.status).toBe(413);
+  });
+
+  test.each([
+    ["productos", "query { productos(limite: 101) { id } }"],
+    ["reseñas", "query { resenas(limite: 101) { id } }"],
+    ["límite mínimo", "query { productos(limite: 0) { id } }"],
+  ])("rechaza %s fuera del rango admitido", async (_caso, query) => {
+    const respuesta = await solicitudGraphql(agente(), query);
+
+    expect(respuesta.body.errors?.[0]?.extensions?.code).toBe("BAD_USER_INPUT");
+  });
+
+  test("aplica el límite explícito a los resultados del catálogo", async () => {
+    const respuesta = await solicitudGraphql(
+      agente(),
+      "query { productos(limite: 1) { id } }",
+    );
+
+    expect(respuesta.body.errors).toBeUndefined();
+    expect(respuesta.body.data.productos).toHaveLength(1);
   });
 
   test.each([

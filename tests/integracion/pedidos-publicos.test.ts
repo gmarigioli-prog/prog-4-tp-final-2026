@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import {
   agente,
+  crearUsuarioDePrueba,
   prepararBase,
   solicitudGraphql,
   tokenCsrf,
@@ -40,7 +41,7 @@ describe("Validación GraphQL de pedidos públicos", () => {
     expect(despues).toBe(antes);
   });
 
-  test("el seguimiento público devuelve estado e ítems sin datos privados", async () => {
+  test("el seguimiento básico es público y los ítems requieren rol de personal", async () => {
     const producto = await solicitudGraphql(
       agente(),
       'query { productos(filtro: { texto: "Espresso Pocillo Colombia" }) { id } }',
@@ -58,21 +59,78 @@ describe("Validación GraphQL de pedidos públicos", () => {
       csrf ?? undefined,
     );
     const idPedido = creado.body.data.crearPedido.id as string;
-    const respuesta = await solicitudGraphql(
+    const consultaBasica = await solicitudGraphql(
       agente(),
       `query {
-        pedido(id: "${idPedido}") {
-          id estado total creadoEn items { cantidad producto { id nombre } }
-        }
+        pedido(id: "${idPedido}") { id estado total creadoEn }
       }`,
     );
 
-    expect(respuesta.body.errors).toBeUndefined();
-    expect(respuesta.body.data.pedido.estado).toBe("PENDIENTE");
-    expect(respuesta.body.data.pedido.items).toHaveLength(1);
-    expect(respuesta.body.data.pedido.creadoEn).toEqual(expect.any(String));
-    expect(respuesta.body.data.pedido).not.toHaveProperty("cliente");
-    expect(respuesta.body.data.pedido).not.toHaveProperty("mesa");
+    expect(consultaBasica.body.errors).toBeUndefined();
+    expect(consultaBasica.body.data.pedido.estado).toBe("PENDIENTE");
+    expect(consultaBasica.body.data.pedido.creadoEn).toEqual(expect.any(String));
+    expect(consultaBasica.body.data.pedido).not.toHaveProperty("cliente");
+    expect(consultaBasica.body.data.pedido).not.toHaveProperty("mesa");
+
+    const consultaItemsAnonima = await solicitudGraphql(
+      agente(),
+      `query { pedido(id: "${idPedido}") { items { cantidad } } }`,
+    );
+    expect(
+      consultaItemsAnonima.body.errors?.[0]?.extensions?.code,
+    ).toBe("UNAUTHENTICATED");
+
+    await crearUsuarioDePrueba(
+      "pedido_seguimiento_cliente",
+      "Clave_Pedido_2026!",
+      "cliente",
+    );
+    const cliente = agente();
+    await solicitudGraphql(
+      cliente,
+      'mutation { login(username: "pedido_seguimiento_cliente", password: "Clave_Pedido_2026!") { username } }',
+    );
+    const consultaItemsCliente = await solicitudGraphql(
+      cliente,
+      `query { pedido(id: "${idPedido}") { items { cantidad } } }`,
+    );
+    expect(consultaItemsCliente.body.errors?.[0]?.extensions?.code).toBe(
+      "FORBIDDEN",
+    );
+
+    await crearUsuarioDePrueba(
+      "pedido_seguimiento_staff",
+      "Clave_Pedido_2026!",
+      "barista",
+    );
+    const staff = agente();
+    await solicitudGraphql(
+      staff,
+      'mutation { login(username: "pedido_seguimiento_staff", password: "Clave_Pedido_2026!") { username } }',
+    );
+    const consultaItemsStaff = await solicitudGraphql(
+      staff,
+      `query { pedido(id: "${idPedido}") { items { cantidad producto { id nombre } } } }`,
+    );
+    expect(consultaItemsStaff.body.errors).toBeUndefined();
+    expect(consultaItemsStaff.body.data.pedido.items).toHaveLength(1);
+    expect(
+      consultaItemsStaff.body.data.pedido.items[0].producto.nombre,
+    ).toBeTruthy();
+
+    const pedidosConLimiteInvalido = await solicitudGraphql(
+      staff,
+      "query { pedidos(limite: 101) { id } }",
+    );
+    expect(pedidosConLimiteInvalido.body.errors?.[0]?.extensions?.code).toBe(
+      "BAD_USER_INPUT",
+    );
+    const pedidosLimitados = await solicitudGraphql(
+      staff,
+      "query { pedidos(limite: 1) { id } }",
+    );
+    expect(pedidosLimitados.body.errors).toBeUndefined();
+    expect(pedidosLimitados.body.data.pedidos.length).toBeLessThanOrEqual(1);
   });
 
   test("el seguimiento de un pedido inexistente devuelve NOT_FOUND", async () => {

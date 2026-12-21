@@ -36,7 +36,7 @@ async function crearPedido(
     `mutation {
       crearPedido(mesa: "${mesa}", cliente: "${cliente}",
         items: [{ productoId: "${idProducto}", cantidad: ${cantidad} }]) {
-        id mesa cliente estado total items { id cantidad producto { id nombre } }
+        id mesa cliente estado total
       }
     }`,
     undefined,
@@ -59,7 +59,7 @@ describe("Pedidos", () => {
     await prepararBase();
   });
 
-  test("Mutation.crearPedido calcula el total y devuelve sus items", async () => {
+  test("Mutation.crearPedido calcula el total del pedido", async () => {
     const colombia = await productoColombia();
     const respuesta = await crearPedido("3", "Ana", colombia.id, 2);
     const pedido = respuesta.body.data.crearPedido;
@@ -69,7 +69,6 @@ describe("Pedidos", () => {
     assert.equal(pedido.cliente, "Ana");
     assert.equal(pedido.estado, "PENDIENTE");
     assert.equal(Number(pedido.total), Number(colombia.precio) * 2);
-    assert.equal(pedido.items.length, 1);
   });
 
   test("el total conserva el cálculo del servicio por cantidad", async () => {
@@ -103,24 +102,31 @@ describe("Pedidos", () => {
     );
   });
 
-  test("Query.pedido devuelve el pedido y sus items", async () => {
+  test("Query.pedido mantiene seguimiento público y protege sus items", async () => {
     const producto = await productoColombia();
     const creado = await crearPedido("7", "Caro", producto.id, 1);
     const id = creado.body.data.crearPedido.id;
-    const respuesta = await solicitudGraphql(
+    const seguimiento = await solicitudGraphql(
       agente(),
-      `query { pedido(id: "${id}") { id estado creadoEn total items { cantidad producto { id nombre } } } }`,
+      `query { pedido(id: "${id}") { id estado creadoEn total } }`,
     );
 
-    assert.equal(respuesta.status, 200);
-    assert.equal(respuesta.body.data.pedido.estado, "PENDIENTE");
-    assert.equal(respuesta.body.data.pedido.items.length, 1);
-    assert.equal("cliente" in respuesta.body.data.pedido, false);
-    assert.equal("mesa" in respuesta.body.data.pedido, false);
+    assert.equal(seguimiento.status, 200);
+    assert.equal(seguimiento.body.data.pedido.estado, "PENDIENTE");
+    assert.equal("cliente" in seguimiento.body.data.pedido, false);
+    assert.equal("mesa" in seguimiento.body.data.pedido, false);
     assert.equal(
-      Number(respuesta.body.data.pedido.total),
+      Number(seguimiento.body.data.pedido.total),
       Number(producto.precio),
     );
+
+    const staff = await iniciarSesionBarista();
+    const detalle = await solicitudGraphql(
+      staff,
+      `query { pedido(id: "${id}") { items { cantidad producto { id nombre } } } }`,
+    );
+    assert.equal(detalle.body.errors, undefined);
+    assert.equal(detalle.body.data.pedido.items.length, 1);
   });
 
   test("Mutation.cambiarEstadoPedido actualiza el estado", async () => {

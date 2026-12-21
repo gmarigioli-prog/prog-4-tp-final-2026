@@ -84,10 +84,10 @@
   excepción actual para no romper sus pruebas de autenticación y fuerza bruta.
   Las cookies `sid` y `csrf` usan `SameSite=Lax`; la carga de imágenes también
   conserva el token doble. El token se entrega al servir el sitio y se rota al
-  iniciar sesión. Retirar `GET /api/csrf-token`, limitar el cuerpo JSON a 1 MB
-  y deshabilitar batching. Aplicar profundidad máxima 8, hasta 10 alias y
-  costo de consulta máximo 1000; no truncar las colecciones devueltas por
-  servicios.
+  iniciar sesión. Retirar `GET /api/csrf-token`, limitar el cuerpo JSON a
+  100 KB y deshabilitar batching. Aplicar profundidad máxima 8, hasta 10 alias
+  y costo de consulta máximo 1000. Las listas GraphQL reciben límite 50 por
+  defecto y máximo 100.
 - **Rationale**: Apollo `csrfPrevention` protege el transporte y el token doble
   conserva el control que prueban los tests actuales para las operaciones
   mutables: cookie y cabecera coincidentes, además de coincidir con el token
@@ -97,13 +97,14 @@
   cookie de sesión mantiene sus banderas actuales y el endpoint REST auxiliar
   no se conserva.
   Los límites de tamaño y batching acotan el transporte; los límites de
-  profundidad, alias y costo reducen consultas abusivas sin truncar listas.
+  profundidad, alias, costo y paginación reducen consultas abusivas. El
+  seguimiento público expone campos básicos; los ítems y productos de pedido
+  requieren autorización de personal en sus resolvers.
 - **Alternativas consideradas**: Confiar solo en Apollo y retirar el token
   doble de las mutaciones (no preserva la expectativa de `seguridad.test.ts`),
   exigir el token doble a `login` (rompe los tests actuales de autenticación y
   fuerza bruta), mantener el endpoint REST del token (viola la excepción de
-  rutas acordada), confiar solo en `SameSite` para la subida preservada o
-  limitar resultados de listas (cambia el comportamiento).
+  rutas acordada) o confiar solo en `SameSite` para la subida preservada.
 
 ### Autenticación y validación de reseñas
 

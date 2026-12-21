@@ -10,7 +10,14 @@ import {
   resolverCambiarEstadoPedido,
   resolverCrearPedido,
 } from "../../src/graphql/resolvers/mutacion";
+import {
+  pedidoConItemsResolvers,
+  pedidoItemResolvers,
+  pedidoResolvers,
+  pedidoSeguimientoResolvers,
+} from "../../src/graphql/resolvers/pedido";
 import { crearContexto } from "../../src/graphql/contexto";
+import type { GraphQLResolveInfo } from "graphql";
 import type { Request } from "express";
 import { sesiones } from "../../src/middleware/sesion";
 
@@ -24,6 +31,78 @@ const sidBarista = "sesion-barista-resolver";
 
 const contexto = crearContexto({ headers: {} } as Request);
 const itemValido = [{ productoId: 1, cantidad: 2 }];
+const pedidoBase = {
+  id: 1,
+  mesa: "3",
+  cliente: "Ana",
+  estado: "PENDIENTE",
+  total: 1000,
+  creado_en: new Date(),
+};
+
+describe("Autorización de campos relacionados de pedidos", () => {
+  test("requiere personal en las relaciones de ítems y producto", async () => {
+    vi.spyOn(contexto.loaders.itemsPedido, "load").mockResolvedValue([]);
+    vi.spyOn(contexto.loaders.productos, "load").mockResolvedValue(null);
+    const resolverPedidoItems = pedidoResolvers.items;
+    const resolverPedidoConItems = pedidoConItemsResolvers.items;
+    const resolverPedidoSeguimiento = pedidoSeguimientoResolvers.items;
+    const resolverProductoPedido = pedidoItemResolvers.producto;
+    const info = { fieldName: "items" } as GraphQLResolveInfo;
+
+    if (
+      typeof resolverPedidoItems !== "function" ||
+      typeof resolverPedidoConItems !== "function" ||
+      typeof resolverPedidoSeguimiento !== "function" ||
+      typeof resolverProductoPedido !== "function"
+    ) {
+      throw new Error("Falta un resolver de campos sensibles de pedidos.");
+    }
+
+    await expect(
+      Promise.resolve().then(() =>
+        resolverPedidoItems(pedidoBase, {}, contexto, info),
+      ),
+    ).rejects.toMatchObject({ extensions: { code: "UNAUTHENTICATED" } });
+    await expect(
+      Promise.resolve().then(() =>
+        resolverPedidoConItems(
+        { ...pedidoBase, items: [] },
+        {},
+        contexto,
+        info,
+        ),
+      ),
+    ).rejects.toMatchObject({ extensions: { code: "UNAUTHENTICATED" } });
+    await expect(
+      Promise.resolve().then(() =>
+        resolverPedidoSeguimiento(
+          { ...pedidoBase, items: [] },
+          {},
+          contexto,
+          info,
+        ),
+      ),
+    ).rejects.toMatchObject({ extensions: { code: "UNAUTHENTICATED" } });
+    await expect(
+      Promise.resolve().then(() =>
+        resolverProductoPedido(
+          {
+            id: 1,
+            pedido_id: 1,
+            producto_id: 1,
+            cantidad: 1,
+            precio_unitario: 1000,
+            producto_nombre: "Café de prueba",
+          },
+          {},
+          contexto,
+          info,
+        ),
+      ),
+    ).rejects.toMatchObject({ extensions: { code: "UNAUTHENTICATED" } });
+  });
+});
 
 describe("Resolver crearPedido", () => {
   beforeEach(() => {

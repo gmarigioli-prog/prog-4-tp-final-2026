@@ -42,7 +42,7 @@ comparten PostgreSQL y se ejecutan sin paralelismo entre archivos para
 preservar determinismo y aislamiento del rate limiter de login. Las pruebas
 de integración verifican las cookies `sid` y `csrf` con `SameSite=Lax`,
 `csrfPrevention` de Apollo, el token doble en todas las mutaciones excepto
-`login`, el límite de cuerpo de 1 MB y el rechazo de batching. Las pruebas
+`login`, el límite de cuerpo de 100 KB y el rechazo de batching. Las pruebas
 unitarias de resolvers cubren Zod/`BAD_USER_INPUT` para cada mutación con
 entradas; una prueba cuenta consultas SQL para detectar crecimiento N+1. Los
 tests de login conservan sus códigos HTTP, mensajes genéricos, umbral de
@@ -62,12 +62,14 @@ introducen objetivos de rendimiento no acordados.
 resolvers y artefactos generados. Apollo Server 4 con su exportación `express4`
 y `expressMiddleware`. SDL única fuente de verdad. Resolvers delgados y
 delegación a `services/`. Profundidad máxima inicial 8, no más de 10 alias y
-costo de consulta máximo 1000, sujetos a pruebas de seguridad y sin truncar
-resultados de negocio. Apollo `csrfPrevention` está habilitado y complementa
+costo de consulta máximo 1000. Las listas GraphQL `productos`, `pedidos` y
+`resenas` usan un límite predeterminado de 50 y máximo de 100; el seguimiento
+básico del pedido es público, pero sus ítems/productos requieren rol de
+personal. Apollo `csrfPrevention` está habilitado y complementa
 el token CSRF doble requerido en todas las mutaciones GraphQL excepto
 `login`, que conserva la excepción actual. Todas las entradas de mutación se
 validan con Zod y sus fallos producen `BAD_USER_INPUT`. Las cookies `sid` y `csrf` usan
-`SameSite=Lax`; el cuerpo JSON se limita a 1 MB y se deshabilitan las
+`SameSite=Lax`; el cuerpo JSON se limita a 100 KB y se deshabilitan las
 solicitudes batch. La subida HTTP preservada también conserva el token doble.
 `crearResena` requiere sesión y aplica texto de 3–500 caracteres y puntuación
 entera de 1–5; el sitio público permite iniciar sesión con la mutación

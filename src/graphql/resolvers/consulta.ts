@@ -14,17 +14,32 @@ import { z } from "zod";
 import { requerirPersonal } from "../seguridad";
 
 type PadreConsulta = Record<PropertyKey, never>;
+const LIMITE_LISTA_PREDETERMINADO = 50;
+const LIMITE_LISTA_MAXIMO = 100;
+
+function validarLimiteLista(limite: number | null | undefined): number {
+  const valor = limite ?? LIMITE_LISTA_PREDETERMINADO;
+  if (!Number.isInteger(valor) || valor < 1 || valor > LIMITE_LISTA_MAXIMO) {
+    throw new GraphQLError("El límite debe estar entre 1 y 100.", {
+      extensions: { code: "BAD_USER_INPUT" },
+    });
+  }
+  return valor;
+}
 
 export function resolverProductos(
   _padre: PadreConsulta,
-  { filtro }: Partial<QueryProductosArgs>,
+  { filtro, limite }: Partial<QueryProductosArgs>,
   _contexto: Contexto,
 ): Promise<ProductoConPrecio[]> {
-  return catalogo.listar({
-    tipo: filtro?.tipo ?? undefined,
-    variedad: filtro?.variedad ?? undefined,
-    q: filtro?.texto ?? undefined,
-  });
+  return catalogo.listar(
+    {
+      tipo: filtro?.tipo ?? undefined,
+      variedad: filtro?.variedad ?? undefined,
+      q: filtro?.texto ?? undefined,
+    },
+    validarLimiteLista(limite),
+  );
 }
 
 export function resolverProducto(
@@ -69,12 +84,16 @@ function validarEstadoActivo(estado: string): (typeof estadosActivos)[number] {
 
 export const resolverPedidos: NonNullable<QueryResolvers["pedidos"]> = (
   _padre,
-  { estado, mesa }: Partial<QueryPedidosArgs>,
+  { estado, mesa, limite }: Partial<QueryPedidosArgs>,
   contexto,
 ) => {
   requerirPersonal(contexto);
   const estadoValido = estado == null ? undefined : validarEstadoActivo(estado);
-  return pedidos.listarCola(estadoValido, mesa ?? undefined);
+  return pedidos.listarCola(
+    estadoValido,
+    mesa ?? undefined,
+    validarLimiteLista(limite),
+  );
 };
 
 const resolverPedido: NonNullable<QueryResolvers["pedido"]> = async (
@@ -90,8 +109,10 @@ const resolverPedido: NonNullable<QueryResolvers["pedido"]> = async (
   return pedido;
 };
 
-const resolverResenas: NonNullable<QueryResolvers["resenas"]> = () =>
-  comentarios.listar();
+const resolverResenas: NonNullable<QueryResolvers["resenas"]> = (
+  _padre,
+  { limite },
+) => comentarios.listar(validarLimiteLista(limite));
 
 export const consultaResolvers: QueryResolvers = {
   productos: resolverProductos,

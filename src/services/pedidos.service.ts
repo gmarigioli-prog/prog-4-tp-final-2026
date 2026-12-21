@@ -188,6 +188,7 @@ export async function listar(mesa?: string): Promise<Pedido[]> {
 export async function listarCola(
   estado?: (typeof estadosActivos)[number],
   mesa?: string,
+  limite?: number,
 ): Promise<Pedido[]> {
   const parametros: unknown[] = [estado ? [estado] : estadosActivos];
   const condiciones = ['estado = ANY($1::text[])'];
@@ -195,12 +196,14 @@ export async function listarCola(
     parametros.push(mesa);
     condiciones.push(`mesa = $${parametros.length}`);
   }
-  const { rows } = await db.query<Pedido>(
-    `SELECT * FROM pedidos
+  let sql = `SELECT * FROM pedidos
       WHERE ${condiciones.join(' AND ')}
-      ORDER BY creado_en ASC, id ASC`,
-    parametros,
-  );
+      ORDER BY creado_en ASC, id ASC`;
+  if (limite !== undefined) {
+    parametros.push(limite);
+    sql += ` LIMIT $${parametros.length}`;
+  }
+  const { rows } = await db.query<Pedido>(sql, parametros);
   return rows;
 }
 

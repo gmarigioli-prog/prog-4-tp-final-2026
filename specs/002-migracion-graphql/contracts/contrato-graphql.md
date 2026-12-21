@@ -9,12 +9,12 @@ operaciones que debe existir; SDL es la definición formal.
 
 | Campo | Entrada | Acceso | Comportamiento |
 |---|---|---|---|
-| `productos(filtro)` | tipo, variedad, texto | Público | Lista catálogo activo, filtros opcionales y precio de dominio calculado. |
+| `productos(filtro, limite)` | tipo, variedad, texto, límite opcional (1–100; predeterminado 50) | Público | Lista catálogo activo con filtros opcionales, precio de dominio calculado y máximo de resultados acotado. |
 | `producto(id)` | ID | Público | Devuelve producto o `null` si no existe. |
 | `variedades` | — | Público | Devuelve variedades disponibles del catálogo. |
-| `pedidos(mesa)` | mesa opcional | Público, como la ruta actual | Lista pedidos ordenados por id descendente. |
-| `pedido(id)` | ID | Público, como la ruta actual | Devuelve pedido con items o `null`. |
-| `resenas` | — | Público | Lista reseñas nuevas primero. |
+| `pedidos(estado, mesa, limite)` | estado, mesa, límite opcional (1–100; predeterminado 50) | Personal | Lista pedidos activos en orden de creación, con máximo de resultados acotado. |
+| `pedido(id)` | ID | Público | Devuelve campos básicos de seguimiento; `items` requiere rol de personal. |
+| `resenas(limite)` | límite opcional (1–100; predeterminado 50) | Público | Lista reseñas nuevas primero, con máximo de resultados acotado. |
 | `reporteFacturacion` | — | Público, como la ruta actual | Importe y cantidad de pedidos. |
 | `reporteCantidadVendida` | — | Público, como la ruta actual | Unidades agrupadas por tipo. |
 | `reporteMasVendido` | — | Público, como la ruta actual | Producto con más unidades o `null`. |
@@ -39,7 +39,7 @@ No se añade un resolver o una regla de negocio de resumen independiente.
 |---|---|---|---|
 | `login` | username, password | Público; Apollo CSRF prevention; excepción al token doble como en el flujo actual | Usuario público y cookie `sid`; login válido HTTP 200, credenciales inválidas HTTP 401 y mensaje genérico. |
 | `logout` | — | Público; Apollo CSRF prevention y token doble | Invalida la sesión si existe y limpia cookie; devuelve confirmación. |
-| `crearPedido` | `mesa` obligatoria (texto con valor de 1 a 20), `cliente` obligatorio (1–50 caracteres con letras, espacios, apóstrofe o guion), `items` (productoId y cantidad) | Público; Apollo CSRF prevention y token doble | Pedido con total calculado por servicio. Mesa o cliente omitidos, `null` o inválidos producen `BAD_USER_INPUT`. |
+| `crearPedido` | `mesa` obligatoria (texto con valor de 1 a 20), `cliente` obligatorio (1–50 caracteres con letras, espacios, apóstrofe o guion), `items` (productoId y cantidad) | Público; Apollo CSRF prevention y token doble | Pedido con total calculado por servicio. Mesa o cliente omitidos, `null` o inválidos producen `BAD_USER_INPUT`; sus ítems requieren rol de personal. |
 | `cambiarEstadoPedido` | id, estado | Público; Apollo CSRF prevention y token doble | Pedido actualizado o error de no encontrado/validación. |
 | `crearResena` | autor (2–40), texto (3–500), calificación entera (1–5) | Sesión requerida; Apollo CSRF prevention y token doble | Reseña creada. Sin sesión, `UNAUTHENTICATED`; entradas inválidas producen `BAD_USER_INPUT`. |
 | `eliminarResena` | id | `admin` exclusivamente; Apollo CSRF prevention y token doble | Reseña eliminada; sin sesión/rol, `FORBIDDEN`. |
@@ -76,7 +76,7 @@ CSRF doble.
   `X-CSRF-Token` y, si existe sesión, con el token CSRF almacenado en ella;
   `login` conserva la excepción actual al token doble. Las mutaciones
   protegidas conservan la validación de origen vigente.
-- El cuerpo JSON de GraphQL tiene un máximo de 1 MB y no se admiten solicitudes
+- El cuerpo JSON de GraphQL tiene un máximo de 100 KB y no se admiten solicitudes
   batch.
 - Se conserva la validación de origen vigente según la operación y el
   middleware REST que la originaba; `login` mantiene su excepción actual.
@@ -89,11 +89,12 @@ CSRF doble.
   requieren. La cookie `sid` conserva `HttpOnly`, `SameSite=Lax` y `Secure`
   en producción; la cookie `csrf` usa `SameSite=Lax`. El token se entrega al
   servir el sitio y se rota al iniciar sesión.
-- La política de autorización de cada operación mantiene el middleware de su
-  ruta actual, salvo `eliminarResena`, que requiere `admin` por decisión de la
-  especificación. Por tanto, pedidos y reportes conservan su acceso público
-  actual y las operaciones administrativas conservan su acceso de
-  administrador.
+- La política de autorización de cada operación mantiene sus controles
+  existentes. `Query.pedidos` requiere rol de personal; `Query.pedido(id)`
+  mantiene públicos `id`, `estado`, `total` y `creadoEn`, pero el campo
+  `items` de `Pedido`, `PedidoConItems` y `PedidoSeguimiento`, así como
+  `PedidoItem.producto`, requiere autorización propia de personal. `eliminarResena`
+  requiere `admin`.
 - La ruta preservada `POST /api/admin/subir-archivo` conserva su protección
   CSRF doble existente. Su cookie legible se entrega al servir el sitio y se
   rota al iniciar sesión; no se conserva `GET /api/csrf-token`.
@@ -106,7 +107,9 @@ CSRF doble.
   fallos de autenticación/autorización usan códigos seguros; excepciones
   internas no exponen SQL, stack traces, secretos ni credenciales.
 - Se rechazan consultas que superen profundidad 8, más de 10 alias o costo
-  computado 1000. No se recortan resultados de las operaciones actuales.
+  computado 1000. Las listas GraphQL `productos`, `pedidos` y `resenas` usan
+  `limite` (predeterminado 50, máximo 100); valores fuera de 1–100 producen
+  `BAD_USER_INPUT` y las consultas SQL aplican el límite parametrizado.
 
 ## Mapa de compatibilidad
 

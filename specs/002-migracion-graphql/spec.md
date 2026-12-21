@@ -211,8 +211,13 @@ matriz caso por caso de las pruebas actuales se mantiene en
 - Intentar eliminar una reseña sin sesión o con un rol distinto de
   administrador: la operación se rechaza y la reseña permanece.
 - Enviar a GraphQL una petición de navegador que no cumpla los requisitos de
-  `csrfPrevention`, un cuerpo JSON superior a 1 MB o una solicitud batch: se
+  `csrfPrevention`, un cuerpo JSON superior a 100 KB o una solicitud batch: se
   rechaza en la capa HTTP.
+- Consultar `pedido(id)` sin sesión: los campos básicos de seguimiento siguen
+  disponibles, pero solicitar ítems o sus productos produce `FORBIDDEN`.
+- Consultar listas GraphQL sin indicar límite, con límite válido y con límite
+  fuera del rango 1–100: se aplica el valor predeterminado 50, se respeta el
+  máximo 100 y los valores inválidos producen `BAD_USER_INPUT`.
 - Cargar pedidos con sus items para distintas cantidades de pedidos: el número
   de consultas SQL no debe crecer por cada pedido o item.
 
@@ -300,13 +305,25 @@ matriz caso por caso de las pruebas actuales se mantiene en
   valor entero entre 1 y 5. Un texto superior a 500 caracteres DEBE rechazarse,
   no truncarse. Los errores de validación DEBEN devolver `BAD_USER_INPUT`.
   `Query.resenas` sigue siendo pública.
-- **FR-015**: El cuerpo JSON de GraphQL DEBE limitarse a 1 MB y el batching
+- **FR-015**: El cuerpo JSON de GraphQL DEBE limitarse a 100 KB y el batching
   HTTP GraphQL DEBE permanecer deshabilitado. Las pruebas de integración
   DEBEN verificar ambos límites.
 - **FR-017**: `Mutation.crearPedido` DEBE requerir `mesa` y `cliente`; la
   omisión o el envío de `null` para cualquiera de esos campos DEBE rechazarse
   con `BAD_USER_INPUT`. Los valores presentes DEBEN cumplir las restricciones
   canónicas de `Pedido.mesa` y `Pedido.cliente` en `data-model.md`.
+- **FR-018**: `Query.pedido(id)` DEBE mantener públicos `id`, `estado`, `total`
+  y `creadoEn`. Los campos `items` de `Pedido`, `PedidoConItems` y
+  `PedidoSeguimiento`, y el campo `PedidoItem.producto`, DEBEN requerir un rol
+  de personal mediante autorización en sus propios resolvers. Los accesos
+  anónimos o de clientes a esos campos DEBEN producir `UNAUTHENTICATED` o
+  `FORBIDDEN`, sin impedir el seguimiento de los campos públicos.
+- **FR-019**: Las listas GraphQL de `productos`, `pedidos` y `resenas` DEBEN
+  aceptar el argumento opcional `limite`, aplicar 50 si se omite y admitir
+  únicamente valores enteros de 1 a 100. El servicio DEBE limitar la consulta
+  SQL a ese máximo usando parámetros; límites inválidos DEBEN producir
+  `BAD_USER_INPUT`. Los límites de profundidad, alias y costo existentes se
+  mantienen como controles complementarios.
 
 ### Key Entities
 

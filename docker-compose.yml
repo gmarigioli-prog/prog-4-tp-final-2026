@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: origen
-      POSTGRES_USER: postgres
+      POSTGRES_USER: origen_app
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en el entorno}"
       DB_PASSWORD: "${DB_PASSWORD:?Definí DB_PASSWORD en el entorno}"
     volumes:

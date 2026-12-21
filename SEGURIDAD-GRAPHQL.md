@@ -35,7 +35,7 @@ Este documento define cómo observar y mitigar los controles de seguridad previs
 - **Descripción del riesgo:** incluso una consulta poco profunda puede solicitar grandes listas o combinar campos costosos, degradando la disponibilidad.
 - **Cómo se observa / reproduce:** probar consultas con listas, argumentos de cantidad y combinaciones de campos que eleven progresivamente el costo; verificar que se aplique un umbral.
 - **Mitigación esperada:** calcular costo o complejidad por operación, imponer un máximo y limitar paginación y cantidades solicitadas.
-- **Estado de verificación:** Pendiente de integrar con el schema GraphQL.
+- **Estado de verificación:** Implementado: costo máximo 1000 y `limite` parametrizado de 1–100 (predeterminado 50) en listas GraphQL de productos, pedidos y reseñas. Pasan pruebas unitarias y de integración para el límite de productos; quedan sin ejecutar los casos de listas de pedidos/reseñas con PostgreSQL.
 
 ## Falla 30: batching superior a 5 operaciones
 
@@ -49,11 +49,11 @@ Este documento define cómo observar y mitigar los controles de seguridad previs
 - **Descripción del riesgo:** proteger solo la entrada raíz puede dejar accesibles campos sensibles mediante otras operaciones o relaciones anidadas. La autenticación por sí sola no concede autorización.
 - **Cómo se observa / reproduce:** con roles de prueba distintos, consultar tanto operaciones raíz como campos protegidos anidados y comprobar que cada acceso se autorice según el rol y el recurso.
 - **Mitigación esperada:** aplicar autorización en cada operación y campo que lo requiera, verificar propiedad y permisos del recurso, y no depender exclusivamente de controles en la raíz.
-- **Estado de verificación:** Pendiente de integrar con el schema GraphQL.
+- **Estado de verificación:** Implementado para campos de ítems y producto de pedido mediante resolvers propios; el seguimiento básico permanece público. Pruebas unitarias pasan; integración de roles con PostgreSQL pendiente de ejecución en este entorno.
 
 ## Falla 32: cuerpo HTTP mayor a 100 KB
 
 - **Descripción del riesgo:** cuerpos excesivos consumen memoria y ancho de banda, y pueden agravar ataques de denegación de servicio antes de ejecutar la consulta.
 - **Cómo se observa / reproduce:** en un entorno autorizado, enviar un cuerpo GraphQL que supere 100 KB y confirmar que el servidor lo rechace antes de procesarlo.
 - **Mitigación esperada:** limitar el cuerpo HTTP a un máximo de 100 KB y devolver un error controlado para solicitudes mayores.
-- **Estado de verificación:** Pendiente de integrar con el schema GraphQL.
+- **Estado de verificación:** Implementado con parsers JSON y URL-encoded de 100 KB en `/graphql`; la prueba de transporte confirma rechazo HTTP 413 para cuerpos mayores.
