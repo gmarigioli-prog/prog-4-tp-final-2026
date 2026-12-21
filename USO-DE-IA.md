@@ -15,3 +15,18 @@
   2. Las tareas no exigían explícitamente verificar la protección CSRF ni el rechazo de mutaciones por GET.
   3. La cobertura de concurrencia no demostraba con claridad el comportamiento de dos cambios simultáneos contra la base de datos.
 * **Cómo se corrigió antes de implementar:** Se aclaró en la especificación, el contrato GraphQL y la guía que la cola solo incluye estados activos y que filtrar por `ENTREGADO`, `CANCELADO` o un estado desconocido devuelve `BAD_USER_INPUT`. Se ampliaron las tareas y escenarios de validación para incluir CSRF ausente/inválido, rechazo de mutaciones por GET y una prueba de integración de cambios concurrentes.
+
+### Entrada 3 — Desajuste en columnas de la tabla de pedidos
+* **Qué se le pidió al agente:** Migrar la visualización de la cola del panel para mostrar también los ítems de cada pedido.
+* **Qué estaba mal:** Al insertar la nueva columna «Contenido», la primera versión dejó desactualizados el índice de alineación numérica y el `colSpan` de la fila vacía. Esto podía alinear mal el encabezado de total y dejar una celda vacía que no cubriera toda la tabla.
+* **Cómo se detectó y corrigió:** Al revisar el cambio de `tablaPedidos` en `src/public/js/admin.js`, se actualizó el índice de «Total» y el `colSpan` para las variantes con y sin acciones. La sintaxis JavaScript y `git diff --check` pasaron después de la corrección.
+
+### Entrada 4 — Etiquetas poco claras para transiciones de estado
+* **Qué se le pidió al agente:** Mostrar en el panel las transiciones GraphQL permitidas para cada estado de pedido.
+* **Qué estaba mal:** La primera versión de las opciones del selector mostraba los valores internos (`EN_PREPARACION`, `CANCELADO`, etc.) directamente a quien usa el panel, en lugar de etiquetas legibles en español.
+* **Cómo se detectó y corrigió:** En la revisión del cliente, las opciones se vincularon al mismo mapeo de etiquetas que usa la insignia de estado, conservando los valores canónicos como `value` enviados a GraphQL. Se verificó la sintaxis del archivo; el E2E que valida la interacción quedó pendiente por falta de configuración del entorno Docker.
+
+### Entrada 5 — Aserciones incompletas en la prueba E2E de pedidos
+* **Qué se le pidió al agente:** Añadir cobertura E2E para crear un pedido de prueba y cambiar su estado desde el panel.
+* **Qué estaba mal:** La primera versión asumía que las respuestas GraphQL siempre contenían `data` y no comprobaba `errors` en la creación del pedido ni en la mutación. Un error GraphQL podía terminar en una excepción indirecta o pasar inadvertido como resultado exitoso.
+* **Cómo se detectó y corrigió:** Al revisar el test, se añadieron guardas explícitas para errores o datos ausentes en las respuestas de catálogo y creación, y una aserción de ausencia de `errors` después de cambiar el estado. `typecheck` pasó; la ejecución de Playwright sigue bloqueada porque Compose requiere configurar `DB_PASSWORD`.
