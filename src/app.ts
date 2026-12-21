@@ -25,7 +25,19 @@ import debugRoutes from "./routes/debug.routes";
 import { limitarIntentosLogin } from "./routes/auth.routes";
 
 const app = express();
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+  }),
+);
 
 const esquemaProduccion = readFileSync(
   path.join(__dirname, "graphql/schema.graphql"),
