@@ -114,16 +114,16 @@ probar acceso permitido/denegado con sesiones y roles distintos.
 
 > Escribir/adaptar y ejecutar estas pruebas antes de implementar la autenticación GraphQL.
 
-- [ ] T031 [P] [US2] Adaptar primero las pruebas de logout y sesión actual a GraphQL; conservar las aserciones de login ya migradas en US1, HTTP 200/401 y todos los mensajes y resultados de seguridad en `tests/auth.test.ts` y `tests/integracion/autenticacion.test.ts`.
-- [ ] T032 [P] [US2] Añadir pruebas unitarias para `Mutation.logout` y `Query.yo`, incluyendo usuario anónimo, sesión expirada y permisos, en `tests/resolutores/usuario.test.ts`.
-- [ ] T033 [P] [US2] Crear primero escenarios E2E de login/logout y permisos del panel, sin repetir el flujo público ya cubierto en US1, en `e2e/panel-administracion.spec.ts`.
+- [x] T031 [P] [US2] Adaptar primero las pruebas de logout y sesión actual a GraphQL; conservar las aserciones de login ya migradas en US1, HTTP 200/401 y todos los mensajes y resultados de seguridad en `tests/auth.test.ts` y `tests/integracion/autenticacion.test.ts`.
+- [x] T032 [P] [US2] Añadir pruebas unitarias para `Mutation.logout` y `Query.yo`, incluyendo usuario anónimo, sesión expirada y permisos, en `tests/resolutores/usuario.test.ts`.
+- [x] T033 [P] [US2] Crear primero escenarios E2E de login/logout y permisos del panel, sin repetir el flujo público ya cubierto en US1, en `e2e/panel-administracion.spec.ts`.
 
 ### Implementation for User Story 2
 
-- [ ] T034 [US2] Implementar `logout` en `Mutation` y `yo` en `Query`, usando la sesión existente y sin exponer secretos; exigir token doble en `logout` y conservar sus respuestas actuales en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts` y `src/graphql/resolvers/mutacion.ts`.
-- [ ] T035 [US2] Integrar en el panel el `Mutation.login` ya implementado en US1 y migrar logout, conservando estados, mensajes y permisos; adjuntar `X-CSRF-Token` desde `csrf` a `logout` en `src/public/js/admin.js`.
-- [ ] T036 [US2] Regenerar y validar tipos de los resolvers de autenticación desde SDL en `src/graphql/tipos-generados.ts` y ejecutar `npm run codegen` y `npm run typecheck`.
-- [ ] T037 [US2] Ejecutar los tests de autenticación y el escenario E2E de forma aislada y resolver regresiones sin alterar `middleware/sesion.ts` en `tests/auth.test.ts`, `tests/integracion/autenticacion.test.ts` y `e2e/panel-administracion.spec.ts`.
+- [x] T034 [US2] Implementar `logout` en `Mutation` y `yo` en `Query`, usando la sesión existente y sin exponer secretos; exigir token doble en `logout` y conservar sus respuestas actuales en `src/graphql/schema.graphql`, `src/graphql/resolvers/consulta.ts` y `src/graphql/resolvers/mutacion.ts`.
+- [x] T035 [US2] Integrar en el panel el `Mutation.login` ya implementado en US1 y migrar logout, conservando estados, mensajes y permisos; adjuntar `X-CSRF-Token` desde `csrf` a `logout` en `src/public/js/admin.js`.
+- [x] T036 [US2] Regenerar y validar tipos de los resolvers de autenticación desde SDL en `src/graphql/tipos-generados.ts` y ejecutar `npm run codegen` y `npm run typecheck`.
+- [x] T037 [US2] Ejecutar los tests de autenticación y el escenario E2E de forma aislada y resolver regresiones sin alterar `middleware/sesion.ts` en `tests/auth.test.ts`, `tests/integracion/autenticacion.test.ts` y `e2e/panel-administracion.spec.ts`.
 
 ---
 
