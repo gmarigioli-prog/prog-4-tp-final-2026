@@ -1,24 +1,82 @@
-# REST vs. GraphQL: Cafetería Origen
+# REST vs. GraphQL: qué ganó y qué perdió el grupo
 
-El TP4 expone una API REST organizada en rutas y recursos. El TP Final proyecta una API GraphQL sobre Cafetería Origen: el cliente declarará los campos que necesita mediante un schema y operaciones. GraphQL es una arquitectura objetivo del TP Final; no implica que el schema ya esté integrado.
+Esta comparación describe la migración de Cafetería Origen, no una regla
+universal sobre cuál tecnología es mejor. GraphQL es el contrato principal de
+las operaciones que ya migraron; la carga de archivos y varias partes del
+panel todavía usan REST.
 
-## Comparativa
+## Balance de la migración
 
-| Aspecto | REST del TP4 | GraphQL del TP Final |
-| --- | --- | --- |
-| Endpoints | Rutas por recurso y acción, por ejemplo `GET /api/productos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado`. | Normalmente un endpoint GraphQL, con operaciones `query` para lectura y `mutation` para cambios, definidas por el schema. |
-| Selección de datos | La forma de la respuesta la define cada endpoint; una respuesta puede incluir más datos de los que una pantalla necesita. | El cliente solicita campos concretos y puede combinar relaciones en una operación; evita datos sobrantes, siempre que el schema y los resolvers estén diseñados adecuadamente. |
-| Overfetching / underfetching | Puede haber overfetching si un endpoint devuelve campos innecesarios o underfetching si la pantalla debe llamar a varios endpoints. | Reduce ambos problemas al permitir seleccionar campos y relaciones en una consulta; no elimina el costo de resolverlos ni sustituye límites de complejidad. |
-| Versionado | Es habitual versionar rutas o contratos, por ejemplo `/api/v1`, cuando hay cambios incompatibles. | Suele evolucionar el schema de forma aditiva, deprecando campos antes de retirarlos; los cambios incompatibles requieren coordinación y política explícita. |
-| Caché HTTP | `GET` identifica recursos por URL y aprovecha directamente cachés HTTP, `ETag` y `Cache-Control`. | Las operaciones suelen enviarse por `POST`, por lo que la caché HTTP compartida es menos directa. Puede usarse `GET` para queries seguras, consultas persistidas y caché normalizada del cliente. |
-| Errores | Usa códigos HTTP y un cuerpo de error asociado al endpoint; conviene mantener una estructura estable. | La respuesta puede incluir `data` y `errors` a la vez; los errores deben exponer códigos estables en `extensions.code` sin filtrar detalles internos ni stack traces. |
-| Validación | Se validan parámetros, query strings y cuerpos por endpoint, incluyendo tipos, rangos y reglas de negocio. | El schema valida estructura y tipos de la operación; los resolvers deben validar argumentos y reglas de negocio, por ejemplo con Zod cuando corresponda. |
-| Seguridad | Aplicar autenticación, autorización, validación, límites de tamaño y controles apropiados a cada ruta y método. | Además de autenticación y autorización por campo/operación, limitar introspección y sugerencias en producción, alias, profundidad a 6, costo, batching a 5 y cuerpo HTTP a 100 KB. |
+| Tema | REST | GraphQL en este proyecto | Balance |
+|---|---|---|---|
+| Forma de pedir datos | Cada ruta define los campos que devuelve. | El cliente elige campos y relaciones en la operación. | Ganamos flexibilidad: la cola puede solicitar pedido, ítems y nombre del producto en una operación. |
+| Cantidad de rutas | Una ruta por recurso y acción, por ejemplo `GET /api/pedidos` y `PATCH /api/pedidos/:id/estado`. | Las operaciones migradas comparten `POST /graphql` y un SDL tipado. | Menos URLs que coordinar para esas operaciones; hay que mantener el esquema, resolvers y permisos por campo. |
+| Caché HTTP | `GET` puede aprovechar cachés de navegador/proxy y validadores como `ETag` y `Cache-Control`. La aplicación debe definir una política de frescura adecuada. | El endpoint GraphQL de este proyecto acepta `POST`; `GET /graphql` devuelve `405`. La caché HTTP compartida no puede reutilizarse directamente por URL como en un `GET` de recurso. | Perdimos la ruta sencilla de caché HTTP para consultas GraphQL. No se configuraron queries persistidas, GET GraphQL ni caché normalizada como sustituto. |
+| Códigos de estado | El estado suele describir el resultado: por ejemplo, `201` al crear, `404` si falta el pedido, `401` sin sesión o `403` sin permisos. | Una operación GraphQL ejecutada puede responder `200` y llevar errores de resolver en `errors[]`, identificados por `extensions.code`. | El cliente obtiene códigos GraphQL estables, pero debe revisar el cuerpo además del estado HTTP. No todos los errores son `200`: CSRF puede responder `403`, límites de transporte `413` y algunas fallas de autenticación `401`. |
+| Errores y datos parciales | La respuesta pertenece a una ruta; un error normalmente invalida esa solicitud. | Una respuesta puede incluir `data` y `errors` a la vez. | Ganamos errores por campo y códigos de dominio; aumenta la responsabilidad del cliente de comprobar errores parciales. |
+| Autorización | Se suele aplicar middleware por ruta. | Puede aplicarse en operaciones y campos relacionados, además de la raíz. | Ganamos control fino, pero hay que proteger cada relación sensible; no alcanza con validar la consulta raíz. |
+| Subida de archivos | HTTP maneja bien `multipart/form-data` y respuestas de archivos. | El SDL de esta aplicación no define una mutación para subir archivos. | La carga se mantuvo como REST: `POST /api/admin/subir-archivo`; los archivos se sirven desde `/uploads/`. Se evitó introducir un transporte binario GraphQL, aunque el cliente actual convierte el archivo a Base64 y lo envía en JSON. |
+| Operación y límites | Límites por ruta y método. | Una única puerta de entrada puede recibir consultas con costos muy distintos. | GraphQL exige límites explícitos de tamaño, alias, profundidad, costo, batching y listas; no se deben inferir por usar un schema. |
 
-## Ejemplos de uso
+## Peticiones de la pantalla de pedidos: medición
 
-**Conviene REST** cuando se opera sobre un recurso conocido, como consultar un producto por `GET /api/productos/:id`, cuando interesa aprovechar caché HTTP estándar o cuando el consumidor necesita un contrato simple y estable por endpoint.
+Se contó la petición de red que carga la cola para la tabla de pedidos, sin
+contar HTML, JavaScript, CSS, login, refrescos ni cambios de estado. Se usó el
+mismo navegador Chromium, la misma aplicación local y la misma sesión de
+personal. La captura fue de eventos `Network` del Chromium DevTools Protocol,
+el **21 de diciembre de 2026**. Había cero pedidos en la base durante la
+medición; esto afecta el tamaño de respuesta, no el conteo de solicitudes.
 
-**Conviene GraphQL** cuando una pantalla necesita, por ejemplo, datos concretos de un pedido y sus ítems en una sola operación, o cuando varios clientes necesitan distintas selecciones de campos sin crear un endpoint REST nuevo para cada combinación. La operación debe seguir sujeta a límites de autorización y costo.
+| Versión de la carga de pedidos | Petición observada | Cantidad | Estado HTTP |
+|---|---|---:|---:|
+| REST anterior | `GET /api/pedidos` | **1** | `200` |
+| GraphQL actual | `POST /graphql` con `Query.pedidos` | **1** | `200` |
 
-La elección no es excluyente: REST puede seguir siendo adecuado para recursos y operaciones simples, mientras GraphQL resuelve necesidades de consulta compuesta. En ambos casos se requieren contratos documentados, validación en servidor, errores previsibles y controles de acceso.
+El punto de partida REST se verificó contra la implementación histórica del
+cliente (`cargarPedidos()` llamaba a `GET /api/pedidos`) y se reprodujo esa
+petición en el navegador; GraphQL se contó con el query equivalente del cliente
+actual. Por tanto, para **la carga aislada de la tabla**, el resultado medido
+es **1 → 1 petición**, no una reducción. La operación GraphQL pide además los
+ítems y el nombre del producto en la misma respuesta; el GET REST histórico
+devolvía la fila del pedido sin esos campos relacionados, por lo que las
+respuestas no contienen exactamente los mismos datos.
+
+La pantalla completa del panel tampoco debe confundirse con ese conteo: en la
+captura posterior al login se observaron **11 peticiones API** (3 a GraphQL y
+8 a rutas REST). El panel sigue híbrido: por ejemplo, productos, reportes y
+usuarios aún realizan llamadas REST. La cifra de la tabla compara solo la
+carga de pedidos.
+
+### Cómo repetir la medición en DevTools
+
+1. Abre `http://localhost:8080/admin.html`, inicia sesión con un usuario de
+   personal y abre DevTools (`F12`).
+2. En **Network**, activa **Preserve log** y filtra por `pedidos` o `graphql`.
+3. Para la línea REST, reproduce `GET /api/pedidos` (la ruta que usaba el
+   cliente anterior). Cuenta una fila de red.
+4. Para la línea GraphQL, actualiza el panel o ejecuta la operación de carga de
+   pedidos. Cuenta la solicitud `POST /graphql`; `Request Payload` muestra la
+   operación y `Response` sus campos seleccionados.
+5. Si comparas tiempos o bytes además del número de solicitudes, usa una base
+   con datos equivalentes, conserva las mismas condiciones de caché y anota
+   esos resultados por separado. Un solo conteo no demuestra una mejora de
+   latencia.
+
+## Qué falta migrar
+
+La migración visible en el cliente no ha reemplazado todas las llamadas REST:
+la pantalla de pedidos consulta GraphQL, mientras otras partes del panel
+todavía llaman rutas como `/api/productos`, `/api/reportes/*` y
+`/api/admin/usuarios`. La subida de archivos permanece REST de forma
+intencional. En consecuencia, el beneficio de un endpoint de negocio único
+aplica únicamente a las operaciones GraphQL ya implementadas, no a toda la
+aplicación.
+
+## Referencias del proyecto
+
+- [README](README.md): instalación, pruebas, SDL de producción y ejemplos de
+  operaciones.
+- [SDL de producción](src/graphql/schema.graphql): definición de consultas,
+  mutaciones y tipos disponibles.
+- [Cliente del panel](src/public/js/admin.js): operaciones GraphQL y llamadas
+  REST que usa actualmente la interfaz.
